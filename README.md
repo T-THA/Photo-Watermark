@@ -15,7 +15,8 @@
 ```
 .
 ├── core/                   # 核心程序目录
-│   └── main.py             # 主程序入口
+│   ├── main.py             # 主程序入口
+│   └── add_custom_watermark.py  # 自定义水印文本工具
 ├── utils/                  # 工具模块目录
 │   ├── cli.py              # 命令行参数解析模块
 │   ├── exif_reader.py      # EXIF信息读取模块
@@ -26,7 +27,9 @@
 ├── images/                 # 存放原始图片文件（用户创建）
 ├── watermark/              # 存放处理后的图片文件（自动生成）
 ├── docs/                   # 项目文档
-│   └── usage.md            # 使用说明
+│   ├── usage.md            # 使用说明
+│   ├── prd.md              # 产品需求文档
+│   └── work_plan.md        # 工作计划文档
 ├── requirements.txt        # 项目依赖
 ├── README.md               # 项目说明文档
 └── LICENSE                 # 许可证文件
@@ -46,28 +49,63 @@
    pip install -r requirements.txt
    ```
 
-## 使用方法
+## 命令行程序使用方法
 
-1. 在项目根目录下创建 `images` 文件夹，并将需要添加水印的图片放入其中
-2. 运行以下命令处理图片：
+### 基本语法
+
+```bash
+python core/main.py <输入路径> [选项]
+```
+
+### 参数说明
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| 输入路径 | 字符串 | 是 | 图片文件路径或包含图片的目录路径 |
+| -s, --font-size | 整数 | 否 | 字体大小，默认30 |
+| -c, --font-color | 字符串 | 否 | 字体颜色，默认"white" |
+| -p, --position | 枚举 | 否 | 水印位置，默认"bottom-right" |
+
+### 位置选项
+
+- `top-left`: 左上角
+- `top-right`: 右上角
+- `bottom-left`: 左下角
+- `bottom-right`: 右下角
+- `center`: 居中
+
+### 使用示例
+
+1. 处理images目录中的所有图片：
    ```bash
-   # 处理images目录中的所有图片
    python core/main.py images
-   
-   # 指定字体大小、颜色和位置
+   ```
+
+2. 指定字体大小、颜色和位置：
+   ```bash
    python core/main.py images -s 36 -c white -p bottom-right
-   
-   # 处理单个图片文件
+   ```
+
+3. 处理单个图片文件：
+   ```bash
    python core/main.py images/sample.jpg -s 24 -c "#FF0000" -p center
    ```
-3. 处理后的图片将保存在 `watermark` 目录中
 
-## 命令行参数
+4. 使用自定义水印文本（需要交互输入）：
+   ```bash
+   python core/add_custom_watermark.py images -s 40 -c blue -p center
+   ```
 
-- `input_path`: 图片文件路径或包含图片的目录路径
-- `-s, --font-size`: 字体大小 (默认: 30)
-- `-c, --font-color`: 字体颜色，可以是颜色名称("red", "blue")或十六进制值("#FF0000") (默认: "white")
-- `-p, --position`: 水印位置，可选值: top-left, top-right, bottom-left, bottom-right, center (默认: bottom-right)
+## 输出目录结构
+
+根据输入类型，程序会自动创建相应的输出目录：
+
+1. 处理单个文件时：输出到项目根目录下的 `watermark` 目录
+2. 处理目录时：输出到与输入目录同级的 `{目录名}_watermark` 目录
+
+例如：
+- 处理 `images/sample.jpg` → 输出到 `watermark/sample_watermark.jpg`
+- 处理 `images/` 目录 → 输出到 `images_watermark/` 目录
 
 ## 运行测试
 

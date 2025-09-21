@@ -5,8 +5,8 @@
 """
 
 import os
-# 添加上级目录到sys.path以便正确导入模块
 import sys
+import hashlib
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PIL import Image, ImageDraw, ImageFont
@@ -52,15 +52,12 @@ def add_watermark(image_path, text, font_size=30, font_color="white", position="
                     break
                 except:
                     continue
-        else:  # Unix-like systems (macOS, Linux)
+        else:  # Unix-like systems
             # 尝试多种Unix字体
             unix_fonts = [
-                "PingFang.ttc",           # macOS苹方字体（中文支持）
-                "Heiti SC.ttc",           # macOS黑体-简（中文支持）
-                "DejaVuSans.ttf",         # Debian/Ubuntu等系统常用
-                "Arial.ttf",              # Arial字体
-                "LiberationSans.ttf",     # Fedora等系统常用
-                "NotoSansCJK-Regular.ttc" # Google思源黑体（中文支持）
+                "DejaVuSans.ttf",
+                "Arial.ttf",
+                "LiberationSans.ttf"
             ]
             for font_name in unix_fonts:
                 try:
@@ -85,10 +82,8 @@ def add_watermark(image_path, text, font_size=30, font_color="white", position="
         try:
             text_width, text_height = draw.textsize(text, font=font)
         except:
-            # 如果都无法获取文字尺寸，使用默认值估算
-            # 假设平均字符宽度为字体大小的0.6倍
-            text_width = int(font_size * len(text) * 0.6)
-            text_height = font_size
+            # 如果都无法获取文字尺寸，使用默认值
+            text_width, text_height = font_size * len(text) * 0.6, font_size
     
     # 根据位置参数计算水印位置
     margin = 10  # 边距
@@ -114,9 +109,36 @@ def add_watermark(image_path, text, font_size=30, font_color="white", position="
     return watermarked.convert("RGB")
 
 
+def generate_output_filename(input_path, font_size, font_color, position):
+    """
+    根据输入参数生成输出文件名，避免重复文件名导致的覆盖问题
+    
+    Args:
+        input_path (str): 输入文件路径
+        font_size (int): 字体大小
+        font_color (str): 字体颜色
+        position (str): 水印位置
+        
+    Returns:
+        str: 生成的输出文件名
+    """
+    # 获取原始文件名和扩展名
+    filename = os.path.basename(input_path)
+    name, ext = os.path.splitext(filename)
+    
+    # 创建参数字符串
+    param_str = f"{font_size}_{font_color}_{position}"
+    
+    # 生成参数的哈希值以缩短文件名
+    param_hash = hashlib.md5(param_str.encode('utf-8')).hexdigest()[:8]
+    
+    # 返回新的文件名
+    return f"{name}_watermark_{param_hash}{ext}"
+
+
 def process_images(input_path, font_size=30, font_color="white", position="bottom-right"):
     """
-    处理指定路径下的所有图片，使用拍摄日期作为水印文字
+    处理指定路径下的所有图片
     
     Args:
         input_path (str): 输入路径（文件或目录）
@@ -134,14 +156,18 @@ def process_images(input_path, font_size=30, font_color="white", position="botto
         files = [os.path.join(input_path, f) for f in os.listdir(input_path)]
         base_dir = input_path
     
-    # 创建输出目录 - 优化目录结构
-    # 如果是处理单个文件，输出到watermark目录
-    # 如果是处理目录，输出到同级目录下的{目录名}_watermark
+    # 创建输出目录 - 严格按照要求创建
+    # 如果是处理单个文件，输出到与文件同级的watermark目录
+    # 如果是处理目录，输出到与目录同级的{目录名}_watermark目录
     if os.path.isfile(input_path):
-        output_dir = os.path.join(os.path.dirname(base_dir), "watermark")
+        # 对于外部路径的文件，创建与文件同级的watermark子目录
+        file_dir = os.path.dirname(os.path.abspath(input_path))
+        output_dir = os.path.join(file_dir, "watermark")
     else:
+        # 对于目录，创建与目录同级的{目录名}_watermark目录
         dir_name = os.path.basename(os.path.normpath(input_path))
-        output_dir = os.path.join(base_dir, f"{dir_name}_watermark")
+        parent_dir = os.path.dirname(os.path.abspath(input_path))
+        output_dir = os.path.join(parent_dir, f"{dir_name}_watermark")
     
     os.makedirs(output_dir, exist_ok=True)
     
@@ -169,10 +195,9 @@ def process_images(input_path, font_size=30, font_color="white", position="botto
                 position=position
             )
             
-            # 保存处理后的图片
-            filename = os.path.basename(file_path)
-            name, ext = os.path.splitext(filename)
-            output_path = os.path.join(output_dir, f"{name}_watermark{ext}")
+            # 生成唯一的输出文件名以避免覆盖
+            output_filename = generate_output_filename(file_path, font_size, font_color, position)
+            output_path = os.path.join(output_dir, output_filename)
             
             watermarked_image.save(output_path)
             print(f"已处理: {file_path} -> {output_path}")
@@ -205,14 +230,18 @@ def process_images_with_custom_text(input_path, text, font_size=30, font_color="
         files = [os.path.join(input_path, f) for f in os.listdir(input_path)]
         base_dir = input_path
     
-    # 创建输出目录 - 优化目录结构
-    # 如果是处理单个文件，输出到watermark目录
-    # 如果是处理目录，输出到同级目录下的{目录名}_watermark
+    # 创建输出目录 - 严格按照要求创建
+    # 如果是处理单个文件，输出到与文件同级的watermark目录
+    # 如果是处理目录，输出到与目录同级的{目录名}_watermark目录
     if os.path.isfile(input_path):
-        output_dir = os.path.join(os.path.dirname(base_dir), "watermark")
+        # 对于外部路径的文件，创建与文件同级的watermark子目录
+        file_dir = os.path.dirname(os.path.abspath(input_path))
+        output_dir = os.path.join(file_dir, "watermark")
     else:
+        # 对于目录，创建与目录同级的{目录名}_watermark目录
         dir_name = os.path.basename(os.path.normpath(input_path))
-        output_dir = os.path.join(base_dir, f"{dir_name}_watermark")
+        parent_dir = os.path.dirname(os.path.abspath(input_path))
+        output_dir = os.path.join(parent_dir, f"{dir_name}_watermark")
     
     os.makedirs(output_dir, exist_ok=True)
     
@@ -232,10 +261,9 @@ def process_images_with_custom_text(input_path, text, font_size=30, font_color="
                 position=position
             )
             
-            # 保存处理后的图片
-            filename = os.path.basename(file_path)
-            name, ext = os.path.splitext(filename)
-            output_path = os.path.join(output_dir, f"{name}_watermark{ext}")
+            # 生成唯一的输出文件名以避免覆盖
+            output_filename = generate_output_filename(file_path, font_size, font_color, position)
+            output_path = os.path.join(output_dir, output_filename)
             
             watermarked_image.save(output_path)
             print(f"已处理: {file_path} -> {output_path}")
