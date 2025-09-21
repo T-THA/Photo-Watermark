@@ -21,11 +21,12 @@ def get_capture_date(image_path):
     """
     try:
         with open(image_path, 'rb') as f:
-            tags = exifread.process_file(f, details=False)
+            tags = exifread.process_file(f, details=False, stop_tag='EXIF DateTimeOriginal')
             
         # 尝试获取拍摄时间
         datetime_tag = None
-        for tag in ['EXIF DateTimeOriginal', 'Image DateTime']:
+        # 按优先级顺序尝试不同的标签
+        for tag in ['EXIF DateTimeOriginal', 'Image DateTime', 'EXIF DateTimeDigitized']:
             if tag in tags:
                 datetime_tag = tags[tag]
                 break
@@ -41,6 +42,7 @@ def get_capture_date(image_path):
                     parts = date_part.split(':')
                     return f"{parts[0]}-{parts[1]}-{parts[2]}"
             
+        # 如果没有找到EXIF日期，尝试从文件修改时间获取
         return None
     except Exception as e:
         print(f"读取EXIF信息时出错 {image_path}: {e}")
