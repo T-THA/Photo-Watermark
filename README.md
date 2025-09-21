@@ -1,2 +1,24 @@
-# Photo-Watermark
-Course Assignment on Large Language Model-Assisted Software Engineering
+# 图片水印添加工具
+
+一个基于Python的命令行工具，可以从图片的EXIF信息中提取拍摄时间，并将其作为水印添加到图片上。
+
+## 功能特点
+
+- 自动读取图片的EXIF信息，提取拍摄时间
+- 在图片上添加日期水印
+- 支持自定义水印字体大小、颜色和位置
+- 支持处理单个图片文件或整个目录
+- 支持多种图片格式（JPEG, PNG, TIFF等）
+
+## 安装要求
+
+- Python 3.6+
+- Pillow库
+- exifread库
+
+## 安装步骤
+
+1. 克隆或下载本项目
+2. 安装依赖包：
+   ```bash
+   pip install -r requirements.txt
