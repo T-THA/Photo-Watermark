@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+WaterMark Pro - 图片水印添加工具 GUI版本
+主程序入口
+"""
+
+import sys
+import os
+import tkinter as tk
+from tkinter import messagebox
+import traceback
+
+# 添加项目根目录到路径
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# 导入应用程序模块
+from config.settings import app_settings
+from gui.main_window import MainWindow
+
+
+def main():
+    """主函数"""
+    try:
+        # 创建主窗口
+        root = tk.Tk()
+        root.withdraw()  # 先隐藏主窗口
+        
+        # 设置应用程序图标和标题
+        root.title("WaterMark Pro - 图片水印添加工具")
+        
+        # 尝试设置图标（如果有的话）
+        try:
+            icon_path = os.path.join(os.path.dirname(__file__), "resources", "icons", "app.ico")
+            if os.path.exists(icon_path):
+                root.iconbitmap(icon_path)
+        except Exception:
+            pass  # 忽略图标加载错误
+        
+        # 创建并显示主应用程序窗口
+        app = MainWindow(root)
+        
+        # 设置窗口关闭处理
+        def on_closing():
+            """程序关闭时的处理"""
+            try:
+                # 保存设置
+                app_settings.save_settings()
+                root.quit()
+                root.destroy()
+            except Exception as e:
+                print(f"关闭时保存设置失败: {e}")
+                root.quit()
+                root.destroy()
+        
+        root.protocol("WM_DELETE_WINDOW", on_closing)
+        
+        # 显示主窗口
+        root.deiconify()
+        
+        # 启动主循环
+        root.mainloop()
+        
+    except Exception as e:
+        # 全局异常处理
+        error_msg = f"程序启动失败: {str(e)}\n\n详细错误信息:\n{traceback.format_exc()}"
+        print(error_msg)
+        
+        # 尝试显示错误对话框
+        try:
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror("启动错误", f"程序启动失败:\n{str(e)}")
+            root.destroy()
+        except:
+            pass
+        
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

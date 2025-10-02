@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+水印设置面板组件 - 水印参数配置界面
+"""
+
+import tkinter as tk
+from tkinter import ttk
+from typing import Callable, Optional
+from core.watermark_engine import WatermarkConfig
+
+
+class WatermarkPanel:
+    """水印设置面板组件"""
+    
+    def __init__(self, parent: tk.Widget, change_callback: Callable[[], None]):
+        self.parent = parent
+        self.change_callback = change_callback
+        self.config = WatermarkConfig()
+        
+        self._create_widgets()
+        self._bind_events()
+    
+    def _create_widgets(self):
+        """创建组件"""
+        # 创建主框架
+        self.main_frame = ttk.Frame(self.parent)
+        self.main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 创建笔记本组件用于分类设置
+        notebook = ttk.Notebook(self.main_frame)
+        notebook.pack(fill=tk.BOTH, expand=True)
+        
+        # 基础设置页面
+        basic_frame = ttk.Frame(notebook)
+        notebook.add(basic_frame, text="基础设置")
+        self._create_basic_settings(basic_frame)
+        
+        # 高级设置页面
+        advanced_frame = ttk.Frame(notebook)
+        notebook.add(advanced_frame, text="高级设置")
+        self._create_advanced_settings(advanced_frame)
+        
+        # 位置设置页面
+        position_frame = ttk.Frame(notebook)
+        notebook.add(position_frame, text="位置设置")
+        self._create_position_settings(position_frame)
+    
+    def _create_basic_settings(self, parent):
+        """创建基础设置"""
+        # 水印文本
+        text_frame = ttk.LabelFrame(parent, text="水印文本", padding=10)
+        text_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        self.text_var = tk.StringVar(value=self.config.text)
+        text_entry = tk.Text(text_frame, height=3, wrap=tk.WORD)
+        text_entry.pack(fill=tk.X)
+        text_entry.insert(tk.END, self.config.text)
+        
+        # 绑定文本变化事件
+        text_entry.bind('<KeyRelease>', self._on_text_changed)
+        self.text_widget = text_entry
+        
+        # 字体大小
+        size_frame = ttk.LabelFrame(parent, text="字体大小", padding=10)
+        size_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        self.font_size_var = tk.IntVar(value=self.config.font_size)
+        
+        size_scale = ttk.Scale(size_frame, from_=8, to=200, variable=self.font_size_var, 
+                              orient=tk.HORIZONTAL, command=self._on_setting_changed)
+        size_scale.pack(fill=tk.X, pady=(0, 5))
+        
+        size_spinbox = ttk.Spinbox(size_frame, from_=8, to=200, textvariable=self.font_size_var,
+                                  width=10, command=self._on_setting_changed)
+        size_spinbox.pack()
+        
+        # 字体颜色
+        color_frame = ttk.LabelFrame(parent, text="字体颜色", padding=10)
+        color_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        self.font_color_var = tk.StringVar(value=self.config.font_color)
+        
+        # 预设颜色按钮
+        color_buttons_frame = ttk.Frame(color_frame)
+        color_buttons_frame.pack(fill=tk.X, pady=(0, 5))
+        
+        colors = [
+            ("白色", "white", "#FFFFFF"),
+            ("黑色", "black", "#000000"),
+            ("红色", "red", "#FF0000"),
+            ("绿色", "green", "#00FF00"),
+            ("蓝色", "blue", "#0000FF"),
+            ("黄色", "yellow", "#FFFF00")
+        ]
+        
+        for i, (name, value, hex_color) in enumerate(colors):
+            btn = tk.Button(color_buttons_frame, text=name, bg=hex_color, width=6,
+                           command=lambda v=value: self._set_color(v))
+            btn.grid(row=i//3, column=i%3, padx=2, pady=2)
+        
+        # 自定义颜色输入
+        custom_color_frame = ttk.Frame(color_frame)
+        custom_color_frame.pack(fill=tk.X)
+        
+        ttk.Label(custom_color_frame, text="自定义颜色:").pack(side=tk.LEFT)
+        color_entry = ttk.Entry(custom_color_frame, textvariable=self.font_color_var, width=15)
+        color_entry.pack(side=tk.LEFT, padx=(5, 0))
+        color_entry.bind('<KeyRelease>', self._on_setting_changed)
+        
+        # 透明度
+        opacity_frame = ttk.LabelFrame(parent, text="透明度", padding=10)
+        opacity_frame.pack(fill=tk.X)
+        
+        self.opacity_var = tk.IntVar(value=self.config.opacity)
+        
+        opacity_scale = ttk.Scale(opacity_frame, from_=0, to=100, variable=self.opacity_var,
+                                 orient=tk.HORIZONTAL, command=self._on_setting_changed)
+        opacity_scale.pack(fill=tk.X, pady=(0, 5))
+        
+        opacity_frame_bottom = ttk.Frame(opacity_frame)
+        opacity_frame_bottom.pack(fill=tk.X)
+        
+        ttk.Label(opacity_frame_bottom, text="透明度:").pack(side=tk.LEFT)
+        opacity_spinbox = ttk.Spinbox(opacity_frame_bottom, from_=0, to=100, 
+                                     textvariable=self.opacity_var, width=8,
+                                     command=self._on_setting_changed)
+        opacity_spinbox.pack(side=tk.LEFT, padx=(5, 0))
+        ttk.Label(opacity_frame_bottom, text="%").pack(side=tk.LEFT)
+    
+    def _create_advanced_settings(self, parent):
+        """创建高级设置"""
+        # 字体设置
+        font_frame = ttk.LabelFrame(parent, text="字体设置 (高级功能)", padding=10)
+        font_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        # 字体样式选项
+        self.bold_var = tk.BooleanVar(value=self.config.bold)
+        self.italic_var = tk.BooleanVar(value=self.config.italic)
+        
+        style_frame = ttk.Frame(font_frame)
+        style_frame.pack(fill=tk.X)
+        
+        ttk.Checkbutton(style_frame, text="粗体", variable=self.bold_var,
+                       command=self._on_setting_changed).pack(side=tk.LEFT)
+        ttk.Checkbutton(style_frame, text="斜体", variable=self.italic_var,
+                       command=self._on_setting_changed).pack(side=tk.LEFT, padx=(20, 0))
+        
+        # 阴影设置
+        shadow_frame = ttk.LabelFrame(parent, text="阴影效果 (高级功能)", padding=10)
+        shadow_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        self.shadow_var = tk.BooleanVar(value=self.config.shadow)
+        ttk.Checkbutton(shadow_frame, text="启用阴影", variable=self.shadow_var,
+                       command=self._on_setting_changed).pack(anchor=tk.W)
+        
+        # 阴影颜色
+        shadow_color_frame = ttk.Frame(shadow_frame)
+        shadow_color_frame.pack(fill=tk.X, pady=(5, 0))
+        
+        ttk.Label(shadow_color_frame, text="阴影颜色:").pack(side=tk.LEFT)
+        self.shadow_color_var = tk.StringVar(value=self.config.shadow_color)
+        shadow_color_entry = ttk.Entry(shadow_color_frame, textvariable=self.shadow_color_var, width=15)
+        shadow_color_entry.pack(side=tk.LEFT, padx=(5, 0))
+        shadow_color_entry.bind('<KeyRelease>', self._on_setting_changed)
+        
+        # 旋转设置
+        rotation_frame = ttk.LabelFrame(parent, text="旋转角度 (高级功能)", padding=10)
+        rotation_frame.pack(fill=tk.X)
+        
+        self.rotation_var = tk.DoubleVar(value=self.config.rotation)
+        
+        rotation_scale = ttk.Scale(rotation_frame, from_=0, to=360, variable=self.rotation_var,
+                                  orient=tk.HORIZONTAL, command=self._on_setting_changed)
+        rotation_scale.pack(fill=tk.X, pady=(0, 5))
+        
+        rotation_bottom_frame = ttk.Frame(rotation_frame)
+        rotation_bottom_frame.pack(fill=tk.X)
+        
+        ttk.Label(rotation_bottom_frame, text="角度:").pack(side=tk.LEFT)
+        rotation_spinbox = ttk.Spinbox(rotation_bottom_frame, from_=0, to=360, 
+                                      textvariable=self.rotation_var, width=8,
+                                      command=self._on_setting_changed)
+        rotation_spinbox.pack(side=tk.LEFT, padx=(5, 0))
+        ttk.Label(rotation_bottom_frame, text="°").pack(side=tk.LEFT)
+        
+        # 快速角度按钮
+        quick_rotation_frame = ttk.Frame(rotation_frame)
+        quick_rotation_frame.pack(fill=tk.X, pady=(5, 0))
+        
+        quick_angles = [0, 45, 90, 180, 270]
+        for angle in quick_angles:
+            ttk.Button(quick_rotation_frame, text=f"{angle}°", width=6,
+                      command=lambda a=angle: self._set_rotation(a)).pack(side=tk.LEFT, padx=(0, 5))
+    
+    def _create_position_settings(self, parent):
+        """创建位置设置"""
+        # 预设位置
+        preset_frame = ttk.LabelFrame(parent, text="预设位置", padding=10)
+        preset_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        self.position_var = tk.StringVar(value=self.config.position)
+        
+        # 九宫格布局
+        positions = [
+            ("左上", "top-left", 0, 0),
+            ("上中", "top-center", 0, 1),
+            ("右上", "top-right", 0, 2),
+            ("左中", "center-left", 1, 0),
+            ("正中", "center", 1, 1),
+            ("右中", "center-right", 1, 2),
+            ("左下", "bottom-left", 2, 0),
+            ("下中", "bottom-center", 2, 1),
+            ("右下", "bottom-right", 2, 2)
+        ]
+        
+        for text, value, row, col in positions:
+            btn = ttk.Radiobutton(preset_frame, text=text, variable=self.position_var,
+                                 value=value, command=self._on_setting_changed)
+            btn.grid(row=row, column=col, padx=5, pady=2, sticky="w")
+        
+        # 偏移设置
+        offset_frame = ttk.LabelFrame(parent, text="位置偏移", padding=10)
+        offset_frame.pack(fill=tk.X)
+        
+        # X偏移
+        x_offset_frame = ttk.Frame(offset_frame)
+        x_offset_frame.pack(fill=tk.X, pady=(0, 5))
+        
+        ttk.Label(x_offset_frame, text="X偏移:").pack(side=tk.LEFT)
+        self.x_offset_var = tk.IntVar(value=self.config.x_offset)
+        x_offset_spinbox = ttk.Spinbox(x_offset_frame, from_=0, to=200, 
+                                      textvariable=self.x_offset_var, width=8,
+                                      command=self._on_setting_changed)
+        x_offset_spinbox.pack(side=tk.LEFT, padx=(5, 0))
+        ttk.Label(x_offset_frame, text="像素").pack(side=tk.LEFT)
+        
+        # Y偏移
+        y_offset_frame = ttk.Frame(offset_frame)
+        y_offset_frame.pack(fill=tk.X)
+        
+        ttk.Label(y_offset_frame, text="Y偏移:").pack(side=tk.LEFT)
+        self.y_offset_var = tk.IntVar(value=self.config.y_offset)
+        y_offset_spinbox = ttk.Spinbox(y_offset_frame, from_=0, to=200, 
+                                      textvariable=self.y_offset_var, width=8,
+                                      command=self._on_setting_changed)
+        y_offset_spinbox.pack(side=tk.LEFT, padx=(5, 0))
+        ttk.Label(y_offset_frame, text="像素").pack(side=tk.LEFT)
+    
+    def _bind_events(self):
+        """绑定事件"""
+        # 变量绑定已在组件创建时完成
+        pass
+    
+    def get_config(self) -> WatermarkConfig:
+        """获取当前配置"""
+        # 获取文本内容
+        text_content = self.text_widget.get("1.0", tk.END).strip()
+        
+        # 更新配置
+        self.config.text = text_content
+        self.config.font_size = self.font_size_var.get()
+        self.config.font_color = self.font_color_var.get()
+        self.config.opacity = self.opacity_var.get()
+        self.config.position = self.position_var.get()
+        self.config.x_offset = self.x_offset_var.get()
+        self.config.y_offset = self.y_offset_var.get()
+        self.config.bold = self.bold_var.get()
+        self.config.italic = self.italic_var.get()
+        self.config.shadow = self.shadow_var.get()
+        self.config.shadow_color = self.shadow_color_var.get()
+        self.config.rotation = self.rotation_var.get()
+        
+        return self.config
+    
+    def set_config(self, config: WatermarkConfig):
+        """设置配置"""
+        self.config = config
+        
+        # 更新界面
+        self.text_widget.delete("1.0", tk.END)
+        self.text_widget.insert("1.0", config.text)
+        
+        self.font_size_var.set(config.font_size)
+        self.font_color_var.set(config.font_color)
+        self.opacity_var.set(config.opacity)
+        self.position_var.set(config.position)
+        self.x_offset_var.set(config.x_offset)
+        self.y_offset_var.set(config.y_offset)
+        self.bold_var.set(config.bold)
+        self.italic_var.set(config.italic)
+        self.shadow_var.set(config.shadow)
+        self.shadow_color_var.set(config.shadow_color)
+        self.rotation_var.set(config.rotation)
+    
+    def _on_text_changed(self, event=None):
+        """文本改变事件"""
+        if self.change_callback:
+            self.change_callback()
+    
+    def _on_setting_changed(self, event=None):
+        """设置改变事件"""
+        if self.change_callback:
+            self.change_callback()
+    
+    def _set_color(self, color: str):
+        """设置颜色"""
+        self.font_color_var.set(color)
+        self._on_setting_changed()
+    
+    def _set_rotation(self, angle: float):
+        """设置旋转角度"""
+        self.rotation_var.set(angle)
+        self._on_setting_changed()
