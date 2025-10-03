@@ -168,7 +168,8 @@ class MainWindow:
         right_panel.pack_propagate(False)
         watermark_frame = ttk.LabelFrame(right_panel, text="水印设置", padding=5)
         watermark_frame.pack(fill=tk.BOTH, expand=True)
-        self.watermark_panel = WatermarkPanel(watermark_frame, self._on_watermark_changed)
+        # pass config_manager so watermark panel can manage presets
+        self.watermark_panel = WatermarkPanel(watermark_frame, self._on_watermark_changed, self.config_manager)
 
         # 连接预览回调，使得水印设置变化可以触发预览更新（实时预览）
         self.preview_panel.set_watermark_update_callback(lambda: self.preview_panel.update_watermark_preview(self.watermark_panel.get_config()))
@@ -280,8 +281,8 @@ class MainWindow:
         """加载应用设置"""
         # 加载水印设置
         app_config = self.config_manager.get_config()
-        # 加载水印设置
-        default_watermark = getattr(app_config, "default_watermarks", {})
+        # 加载水印设置（字段名使用 singular default_watermark）
+        default_watermark = getattr(app_config, "default_watermark", {}) or {}
         text = default_watermark.get('text', 'Sample Watermark')
         font_size = default_watermark.get('font_size', 30)
         font_color = default_watermark.get('font_color', 'white')
@@ -413,6 +414,7 @@ class MainWindow:
             last_dir = os.path.dirname(files[0])
             self.config_manager.update_last_paths(input_dir=last_dir)
             added_images = self.file_handler.add_images(list(files))
+            # add into UI list widget
             self.image_list.add_images(added_images)
             total_count = len(self.file_handler.get_image_list())
             self.status_label.config(text=f"已导入 {len(added_images)} 张图片，共 {total_count} 张")
@@ -644,8 +646,25 @@ class MainWindow:
         messagebox.showinfo("设置", "设置对话框将在后续版本实现")
     
     def _manage_templates(self):
-        """管理模板"""
-        messagebox.showinfo("模板管理", "模板管理功能将在后续版本实现")
+        """打开模板管理对话框"""
+        try:
+            # lazy-import to avoid circular imports at module load
+            from gui.dialogs import TemplateManagerDialog
+
+            def apply_preset_to_panel(preset_cfg: dict):
+                try:
+                    cfg = WatermarkConfig(**preset_cfg)
+                    self.watermark_panel.set_config(cfg)
+                    # refresh preview immediately
+                    self.preview_panel.refresh_preview()
+                except Exception as e:
+                    print(f"应用模板失败: {e}")
+
+            dlg = TemplateManagerDialog(self.root, self.config_manager, self.watermark_panel.get_config, apply_preset_to_panel)
+            dlg.show()
+        except Exception as e:
+            print(f"打开模板管理失败: {e}")
+            messagebox.showerror("错误", f"无法打开模板管理: {e}")
     
     def _show_help(self):
         """显示帮助"""

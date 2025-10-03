@@ -5,19 +5,21 @@
 """
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 from typing import Callable, Optional
 from core.watermark_engine import WatermarkConfig
 import os
 from pathlib import Path
+from dataclasses import asdict
 
 
 class WatermarkPanel:
     """水印设置面板组件"""
     
-    def __init__(self, parent: tk.Widget, change_callback: Callable[[], None]):
+    def __init__(self, parent: tk.Widget, change_callback: Callable[[], None], config_manager=None):
         self.parent = parent
         self.change_callback = change_callback
+        self.config_manager = config_manager
         self.config = WatermarkConfig()
         # store default offsets so preset selection can reset offsets (avoid leftover drag offsets)
         self._default_x_offset = self.config.x_offset
@@ -53,6 +55,24 @@ class WatermarkPanel:
     
     def _create_basic_settings(self, parent):
         """创建基础设置"""
+        # 模板选择和快速操作（如果有配置管理器）
+        if getattr(self, 'config_manager', None):
+            preset_frame_top = ttk.Frame(parent)
+            preset_frame_top.pack(fill=tk.X, pady=(0, 8))
+
+            ttk.Label(preset_frame_top, text="模板:").pack(side=tk.LEFT)
+            self.preset_var = tk.StringVar()
+            self.preset_combobox = ttk.Combobox(preset_frame_top, textvariable=self.preset_var, state="readonly", width=20)
+            self.preset_combobox.pack(side=tk.LEFT, padx=(5, 5))
+            self.preset_combobox.bind("<<ComboboxSelected>>", lambda e: self._on_preset_selected())
+
+            ttk.Button(preset_frame_top, text="应用", width=6, command=self._on_preset_apply).pack(side=tk.LEFT, padx=(0, 2))
+            ttk.Button(preset_frame_top, text="保存", width=6, command=self._on_preset_save).pack(side=tk.LEFT, padx=(2, 2))
+            ttk.Button(preset_frame_top, text="删除", width=6, command=self._on_preset_delete).pack(side=tk.LEFT, padx=(2, 2))
+            ttk.Button(preset_frame_top, text="管理", width=6, command=self._open_manage_dialog).pack(side=tk.LEFT, padx=(2, 0))
+
+            self._refresh_preset_list()
+
         # 水印文本
         text_frame = ttk.LabelFrame(parent, text="水印文本", padding=10)
         text_frame.pack(fill=tk.X, pady=(0, 10))
@@ -351,6 +371,20 @@ class WatermarkPanel:
         self.shadow_var.set(config.shadow)
         self.shadow_color_var.set(config.shadow_color)
         self.rotation_var.set(config.rotation)
+
+        # update preset selection if this config matches a saved preset
+        try:
+            if getattr(self, 'config_manager', None):
+                presets = self.config_manager.get_watermark_presets()
+                for name, pdata in presets.items():
+                    try:
+                        if pdata == asdict(self.config):
+                            self.preset_var.set(name)
+                            break
+                    except Exception:
+                        continue
+        except Exception:
+            pass
     
     def _on_text_changed(self, event=None):
         """文本改变事件"""
@@ -394,3 +428,82 @@ class WatermarkPanel:
         """设置旋转角度"""
         self.rotation_var.set(angle)
         self._on_setting_changed()
+
+    # --- preset helpers ---
+    def _refresh_preset_list(self):
+        try:
+            presets = self.config_manager.get_watermark_presets()
+            names = sorted(presets.keys())
+            self.preset_combobox['values'] = names
+            # keep current selection if present
+            if hasattr(self, 'preset_var') and self.preset_var.get() not in names:
+                self.preset_var.set('')
+        except Exception:
+            pass
+
+    def _on_preset_selected(self):
+        name = self.preset_var.get()
+        if not name:
+            return
+        # do not apply immediately — user can click 应用, but apply on selection as convenience
+        self._on_preset_apply()
+
+    def _on_preset_apply(self):
+        name = self.preset_var.get()
+        if not name:
+            return
+        try:
+            preset_cfg = self.config_manager.load_watermark_preset(name)
+            if preset_cfg:
+                self.set_config(preset_cfg)
+                if self.change_callback:
+                    self.change_callback()
+        except Exception as e:
+            messagebox.showerror("应用模板失败", str(e))
+
+    def _on_preset_save(self):
+        # ask for name
+        try:
+            name = tk.simpledialog.askstring("模板名称", "请输入模板名称:", parent=self.parent)
+            if not name:
+                return
+            cfg = self.get_config()
+            # confirm overwrite
+            if name in self.config_manager.get_watermark_presets():
+                res = messagebox.askyesno("覆盖确认", f"模板 '{name}' 已存在，是否覆盖？")
+                if not res:
+                    return
+            self.config_manager.save_watermark_preset(name, cfg)
+            self._refresh_preset_list()
+            messagebox.showinfo("保存成功", f"已保存模板: {name}")
+        except Exception as e:
+            messagebox.showerror("保存失败", str(e))
+
+    def _on_preset_delete(self):
+        name = self.preset_var.get()
+        if not name:
+            messagebox.showinfo("提示", "请先在下拉框选择要删除的模板")
+            return
+        res = messagebox.askyesno("删除确认", f"确定要删除模板 '{name}' 吗？")
+        if not res:
+            return
+        try:
+            ok = self.config_manager.delete_watermark_preset(name)
+            if ok:
+                self._refresh_preset_list()
+                messagebox.showinfo("删除成功", f"已删除模板: {name}")
+                self.preset_var.set('')
+            else:
+                messagebox.showerror("删除失败", "删除模板失败")
+        except Exception as e:
+            messagebox.showerror("删除失败", str(e))
+
+    def _open_manage_dialog(self):
+        try:
+            from gui.dialogs import TemplateManagerDialog
+            dlg = TemplateManagerDialog(self.parent.winfo_toplevel(), self.config_manager, self.get_config, lambda p: self.set_config(WatermarkConfig(**p)))
+            dlg.show()
+            # after dialog closed, refresh list
+            self._refresh_preset_list()
+        except Exception as e:
+            messagebox.showerror("错误", f"无法打开模板管理: {e}")

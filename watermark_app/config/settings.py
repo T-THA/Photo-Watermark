@@ -11,6 +11,7 @@ from typing import Dict, Any, Optional
 from dataclasses import dataclass, asdict
 from core.watermark_engine import WatermarkConfig
 from core.file_handler import ExportSettings
+from datetime import datetime
 
 
 @dataclass
@@ -70,6 +71,8 @@ class ConfigManager:
         
         self.config = AppConfig()
         self.watermark_presets: Dict[str, Dict[str, Any]] = {}
+        # lightweight metadata for presets: {name: {description, created_at, modified_at}}
+        self.watermark_presets_meta: Dict[str, Dict[str, Any]] = {}
         self.export_presets: Dict[str, Dict[str, Any]] = {}
         
         self._load_config()
@@ -120,7 +123,16 @@ class ConfigManager:
     def save_watermark_preset(self, name: str, config: WatermarkConfig) -> bool:
         """保存水印预设"""
         try:
-            self.watermark_presets[name] = asdict(config)
+            now = datetime.now().isoformat()
+            preset_dict = asdict(config)
+            self.watermark_presets[name] = preset_dict
+            meta = self.watermark_presets_meta.get(name, {})
+            # set created_at if not exists
+            if 'created_at' not in meta:
+                meta['created_at'] = now
+            meta['modified_at'] = now
+            # keep description if already present
+            self.watermark_presets_meta[name] = meta
             return self._save_presets()
         except Exception as e:
             print(f"保存水印预设失败: {e}")
@@ -138,12 +150,35 @@ class ConfigManager:
     
     def get_watermark_presets(self) -> Dict[str, Dict[str, Any]]:
         """获取所有水印预设"""
+        # return legacy-compatible mapping name->preset dict (without meta)
         return self.watermark_presets.copy()
+    
+    def get_preset_meta(self, name: str) -> Dict[str, Any]:
+        """获取指定模板的元数据（描述、时间戳等）"""
+        return self.watermark_presets_meta.get(name, {}).copy()
+    
+    def set_preset_meta(self, name: str, meta: Dict[str, Any]) -> bool:
+        """设置或更新模板元数据并保存"""
+        try:
+            cur = self.watermark_presets_meta.get(name, {})
+            cur.update(meta or {})
+            # ensure modified_at updated
+            cur['modified_at'] = datetime.now().isoformat()
+            if 'created_at' not in cur:
+                cur['created_at'] = cur['modified_at']
+            self.watermark_presets_meta[name] = cur
+            return self._save_presets()
+        except Exception as e:
+            print(f"设置模板元数据失败: {e}")
+            return False
     
     def delete_watermark_preset(self, name: str) -> bool:
         """删除水印预设"""
         if name in self.watermark_presets:
             del self.watermark_presets[name]
+            # also remove meta
+            if name in self.watermark_presets_meta:
+                del self.watermark_presets_meta[name]
             return self._save_presets()
         return False
     
@@ -260,6 +295,8 @@ class ConfigManager:
                     data = json.load(f)
                 
                 self.watermark_presets = data.get('watermark_presets', {})
+                # load optional meta mapping
+                self.watermark_presets_meta = data.get('watermark_meta', {})
                 self.export_presets = data.get('export_presets', {})
                 
             except Exception as e:
@@ -275,6 +312,7 @@ class ConfigManager:
         try:
             data = {
                 'watermark_presets': self.watermark_presets,
+                'watermark_meta': self.watermark_presets_meta,
                 'export_presets': self.export_presets
             }
             
@@ -291,31 +329,33 @@ class ConfigManager:
         # 默认水印预设
         if not self.watermark_presets:
             default_watermarks = {
-                "简单白色": WatermarkConfig(
+                "简单白色": (WatermarkConfig(
                     text="水印文字",
                     font_size=30,
                     font_color="white",
                     position="bottom-right",
                     opacity=80
-                ),
-                "大号居中": WatermarkConfig(
+                ), "简单白色文字水印"),
+                "大号居中": (WatermarkConfig(
                     text="版权所有",
                     font_size=60,
                     font_color="white",
                     position="center",
                     opacity=50
-                ),
-                "小号左上": WatermarkConfig(
+                ), "大号居中水印"),
+                "小号左上": (WatermarkConfig(
                     text="© 2024",
                     font_size=20,
                     font_color="black",
                     position="top-left",
                     opacity=70
-                )
+                ), "小号左上角版权信息")
             }
             
-            for name, config in default_watermarks.items():
+            for name, (config, desc) in default_watermarks.items():
                 self.watermark_presets[name] = asdict(config)
+                now = datetime.now().isoformat()
+                self.watermark_presets_meta[name] = {'description': desc, 'created_at': now, 'modified_at': now}
         
         # 默认导出预设
         if not self.export_presets:
