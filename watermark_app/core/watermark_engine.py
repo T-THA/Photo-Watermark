@@ -219,35 +219,52 @@ class WatermarkEngine:
         return font
     
     def _calculate_position(self, image_size: Tuple[int, int], text_size: Tuple[int, int], 
-                          position: str, x_offset: int, y_offset: int) -> Tuple[int, int]:
+                           position: str, x_offset: int, y_offset: int) -> Tuple[int, int]:
         """计算水印位置"""
         img_width, img_height = image_size
         text_width, text_height = text_size
         
-        # 基础位置计算
+        # Determine anchor (base) position for the preset
         if position == "top-left":
-            x, y = x_offset, y_offset
+            anchor_x, anchor_y = 0, 0
+            h_align = 'left'; v_align = 'top'
         elif position == "top-center":
-            x, y = (img_width - text_width) // 2, y_offset
+            anchor_x, anchor_y = (img_width - text_width) // 2, 0
+            h_align = 'center'; v_align = 'top'
         elif position == "top-right":
-            x, y = img_width - text_width - x_offset, y_offset
+            anchor_x, anchor_y = img_width - text_width, 0
+            h_align = 'right'; v_align = 'top'
         elif position == "center-left":
-            x, y = x_offset, (img_height - text_height) // 2
+            anchor_x, anchor_y = 0, (img_height - text_height) // 2
+            h_align = 'left'; v_align = 'center'
         elif position == "center":
-            x, y = (img_width - text_width) // 2, (img_height - text_height) // 2
+            anchor_x, anchor_y = (img_width - text_width) // 2, (img_height - text_height) // 2
+            h_align = 'center'; v_align = 'center'
         elif position == "center-right":
-            x, y = img_width - text_width - x_offset, (img_height - text_height) // 2
+            anchor_x, anchor_y = img_width - text_width, (img_height - text_height) // 2
+            h_align = 'right'; v_align = 'center'
         elif position == "bottom-left":
-            x, y = x_offset, img_height - text_height - y_offset
+            anchor_x, anchor_y = 0, img_height - text_height
+            h_align = 'left'; v_align = 'bottom'
         elif position == "bottom-center":
-            x, y = (img_width - text_width) // 2, img_height - text_height - y_offset
-        elif position == "bottom-right":
-            x, y = img_width - text_width - x_offset, img_height - text_height - y_offset
+            anchor_x, anchor_y = (img_width - text_width) // 2, img_height - text_height
+            h_align = 'center'; v_align = 'bottom'
         else:
-            # 默认右下角
-            x, y = img_width - text_width - x_offset, img_height - text_height - y_offset
-        
-        return (max(0, x), max(0, y))
+            anchor_x, anchor_y = img_width - text_width, img_height - text_height
+            h_align = 'right'; v_align = 'bottom'
+
+        # Apply offsets: for left/center/top anchors offsets are added, for right/bottom anchors offsets are subtracted (margin)
+        if h_align == 'right':
+            x = anchor_x - x_offset
+        else:
+            x = anchor_x + x_offset
+
+        if v_align == 'bottom':
+            y = anchor_y - y_offset
+        else:
+            y = anchor_y + y_offset
+
+        return (max(0, int(x)), max(0, int(y)))
     
     def _parse_color(self, color_str: str) -> Tuple[int, int, int]:
         """解析颜色字符串为RGB元组"""

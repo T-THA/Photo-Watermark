@@ -169,6 +169,11 @@ class MainWindow:
         watermark_frame = ttk.LabelFrame(right_panel, text="水印设置", padding=5)
         watermark_frame.pack(fill=tk.BOTH, expand=True)
         self.watermark_panel = WatermarkPanel(watermark_frame, self._on_watermark_changed)
+
+        # 连接预览回调，使得水印设置变化可以触发预览更新（实时预览）
+        self.preview_panel.set_watermark_update_callback(lambda: self.preview_panel.update_watermark_preview(self.watermark_panel.get_config()))
+        # 连接预览面板的拖拽回调，以便手动拖拽时实时更新水印偏移并刷新预览
+        self.preview_panel.set_drag_callback(self._on_watermark_dragged)
     
     def _bind_events(self):
         """绑定事件"""
@@ -338,11 +343,43 @@ class MainWindow:
     def _on_image_selected(self, index: int):
         """图片选择事件"""
         self.current_image_index = index
-        self._update_preview()
-    
+        # 加载选中图片到预览面板
+        image_list = self.file_handler.get_image_list()
+        if not image_list or index >= len(image_list):
+            self.preview_panel.clear()
+            return
+
+        current_image = image_list[index]
+        # 让 preview_panel 加载并显示原图信息
+        self.preview_panel.show_image_info(current_image)
+
+        # 如果启用了显示水印且有水印文本，则触发预览生成
+        try:
+            config = self.watermark_panel.get_config()
+            if config.text and config.text.strip() and getattr(self.preview_panel, 'show_watermark_var', tk.BooleanVar(value=True)).get():
+                self.preview_panel.refresh_preview()
+        except Exception:
+            # 回退到简单刷新
+            self.preview_panel.refresh_preview()
+
     def _on_watermark_changed(self):
         """水印设置改变事件"""
-        self._update_preview()
+        # 当水印设置变化时只刷新预览（如果显示水印则异步生成水印预览）
+        self.preview_panel.refresh_preview()
+    
+    def _on_watermark_dragged(self, x_offset: int, y_offset: int):
+        """水印拖拽回调：更新水印面板的偏移并刷新预览（实时）"""
+        try:
+            # 获取当前配置并更新偏移
+            cfg = self.watermark_panel.get_config()
+            cfg.x_offset = int(x_offset)
+            cfg.y_offset = int(y_offset)
+            # 将更新后的配置应用回面板并触发改变回调以生成预览
+            self.watermark_panel.set_config(cfg)
+            # 立即刷新预览
+            self.preview_panel.refresh_preview()
+        except Exception as e:
+            print(f"更新水印偏移失败: {e}")
     
     def _on_drag_start(self, event):
         """拖拽开始"""
@@ -584,31 +621,22 @@ class MainWindow:
     
     def _update_preview(self):
         """更新预览"""
+        # 兼容旧接口：重新加载当前索引的图片并刷新预览
         image_list = self.file_handler.get_image_list()
         if not image_list or self.current_image_index >= len(image_list):
             self.preview_panel.clear()
             return
-        
+
         current_image = image_list[self.current_image_index]
-        config = self.watermark_panel.get_config()
-        
-        try:
-            # 加载原始图片
-            from PIL import Image
-            original_image = Image.open(current_image.path)
-            
-            # 生成带水印的预览图片
-            if config.text and config.text.strip():
-                # 创建水印图片
-                watermarked_image = self.watermark_engine.create_watermark(original_image, config)
-                self.preview_panel.show_processed_image(watermarked_image, current_image.filename)
-            else:
-                # 显示原始图片
-                self.preview_panel.show_processed_image(original_image, current_image.filename)
-                
-        except Exception as e:
-            print(f"预览更新失败: {e}")
-            self.preview_panel.show_placeholder(f"预览失败: {current_image.filename}")
+        # 使用 preview_panel 的方法加载图片并让其自行决定是否应用水印
+        self.preview_panel.show_image_info(current_image)
+        # 如果启用了水印，则触发生成
+        cfg = self.watermark_panel.get_config()
+        if cfg.text and cfg.text.strip() and getattr(self.preview_panel, 'show_watermark_var', tk.BooleanVar(value=True)).get():
+            self.preview_panel.refresh_preview()
+        else:
+            # 仅显示原图
+            self.preview_panel._update_preview_display()
     
     # 对话框方法
     def _show_settings(self):

@@ -19,6 +19,9 @@ class WatermarkPanel:
         self.parent = parent
         self.change_callback = change_callback
         self.config = WatermarkConfig()
+        # store default offsets so preset selection can reset offsets (avoid leftover drag offsets)
+        self._default_x_offset = self.config.x_offset
+        self._default_y_offset = self.config.y_offset
         
         self._create_widgets()
         self._bind_events()
@@ -258,8 +261,10 @@ class WatermarkPanel:
         ]
         
         for text, value, row, col in positions:
+            # do not bind Radiobutton to _on_setting_changed directly —
+            # we rely on position_var.trace to reset offsets before notifying change
             btn = ttk.Radiobutton(preset_frame, text=text, variable=self.position_var,
-                                 value=value, command=self._on_setting_changed)
+                                 value=value)
             btn.grid(row=row, column=col, padx=5, pady=2, sticky="w")
         
         # 偏移设置
@@ -293,7 +298,16 @@ class WatermarkPanel:
     def _bind_events(self):
         """绑定事件"""
         # 变量绑定已在组件创建时完成
-        pass
+        # intercept position changes to reset offsets when user picks a preset
+        # bind variable trace for position_var
+        try:
+            self.position_var.trace_add('write', lambda *args: self._on_position_changed())
+        except Exception:
+            # older tkinter
+            try:
+                self.position_var.trace('w', lambda *args: self._on_position_changed())
+            except Exception:
+                pass
     
     def get_config(self) -> WatermarkConfig:
         """获取当前配置"""
@@ -347,6 +361,29 @@ class WatermarkPanel:
         """设置改变事件"""
         if self.change_callback:
             self.change_callback()
+    
+    def _on_position_changed(self):
+        """当预设位置改变时，重置偏移为默认值，避免之前拖拽后的偏移影响预设位置"""
+        try:
+            new_pos = self.position_var.get()
+            # if position actually changed relative to current config, reset offsets to defaults
+            if hasattr(self, 'config') and getattr(self.config, 'position', None) != new_pos:
+                # Reset offsets so preset snaps exactly to the anchor (avoid leftover drag offsets)
+                # Use 0 so watermark aligns with the preset anchor; user can adjust offsets afterwards
+                self.x_offset_var.set(0)
+                self.y_offset_var.set(0)
+                # update internal config to match the preset selection so get_config returns consistent values
+                try:
+                    self.config.position = new_pos
+                    self.config.x_offset = 0
+                    self.config.y_offset = 0
+                except Exception:
+                    pass
+                # notify change
+                if self.change_callback:
+                    self.change_callback()
+        except Exception:
+            pass
     
     def _set_color(self, color: str):
         """设置颜色"""
