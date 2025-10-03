@@ -18,12 +18,22 @@ class ExportPanel:
         self.parent = parent
         self.settings = ExportSettings(output_dir="")
         
-        self._create_widgets()
+        # 新增滚动区域
+        self.canvas = tk.Canvas(parent)
+        self.scrollbar = ttk.Scrollbar(parent, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.content_frame = ttk.Frame(self.canvas)
+        self.canvas.create_window((0, 0), window=self.content_frame, anchor="nw")
+        self.content_frame.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        
+        self._create_widgets(self.content_frame)
     
-    def _create_widgets(self):
+    def _create_widgets(self, parent):
         """创建组件"""
         # 创建主框架
-        self.main_frame = ttk.Frame(self.parent)
+        self.main_frame = ttk.Frame(parent)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
         
         # 输出目录设置

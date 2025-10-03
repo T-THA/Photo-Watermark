@@ -24,29 +24,33 @@ class ImageListWidget:
         self.selected_indices: List[int] = []
         self.thumbnail_cache = {}  # PhotoImage缓存
         self.thumbnail_size = (80, 80)  # 显示用缩略图尺寸
-        
-        self._create_widgets()
+        # 删除滚动区域，直接创建内容
+        self._create_widgets(parent)
     
-    def _create_widgets(self):
+    def _create_widgets(self, parent):
         """创建组件"""
         # 创建主框架
-        self.main_frame = ttk.Frame(self.parent)
+        self.main_frame = ttk.Frame(parent)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
         
-        # 创建工具栏
+        # 工具栏第一排：全选、反选
         toolbar = ttk.Frame(self.main_frame)
         toolbar.pack(fill=tk.X, pady=(0, 5))
         
         ttk.Button(toolbar, text="全选", command=self.select_all, width=8).pack(side=tk.LEFT, padx=(0, 2))
         ttk.Button(toolbar, text="反选", command=self.invert_selection, width=8).pack(side=tk.LEFT, padx=(0, 2))
-        ttk.Button(toolbar, text="删除", command=self.remove_selected, width=8).pack(side=tk.LEFT)
-        ttk.Button(toolbar, text="清空", command=self.clear, width=8).pack(side=tk.LEFT, padx=(2, 0))
         
-        # 视图切换按钮
+        # 工具栏第二排：删除、清空
+        toolbar2 = ttk.Frame(self.main_frame)
+        toolbar2.pack(fill=tk.X, pady=(0, 5))
+        
+        ttk.Button(toolbar2, text="删除", command=self.remove_selected, width=8).pack(side=tk.LEFT)
+        ttk.Button(toolbar2, text="清空", command=self.clear, width=8).pack(side=tk.LEFT, padx=(2, 0))
+        
+        # 视图切换按钮单独一行
+        view_frame = ttk.Frame(self.main_frame)
+        view_frame.pack(fill=tk.X, pady=(0, 5))
         self.view_mode = tk.StringVar(value="list")
-        view_frame = ttk.Frame(toolbar)
-        view_frame.pack(side=tk.RIGHT, padx=(0, 10))
-        
         ttk.Radiobutton(view_frame, text="列表", variable=self.view_mode, value="list",
                        command=self._on_view_mode_changed).pack(side=tk.LEFT)
         ttk.Radiobutton(view_frame, text="缩略图", variable=self.view_mode, value="thumbnail",
@@ -93,11 +97,13 @@ class ImageListWidget:
         
         # 滚动条
         list_scrollbar = ttk.Scrollbar(self.list_frame, orient=tk.VERTICAL, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=list_scrollbar.set)
+        h_scrollbar = ttk.Scrollbar(self.list_frame, orient=tk.HORIZONTAL, command=self.tree.xview)
+        self.tree.configure(yscrollcommand=list_scrollbar.set, xscrollcommand=h_scrollbar.set)
         
         # 布局
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         list_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        h_scrollbar.pack(side=tk.BOTTOM, fill=tk.X)
         
         # 绑定事件
         self.tree.bind('<<TreeviewSelect>>', self._on_list_selection_changed)

@@ -133,44 +133,41 @@ class MainWindow:
     
     def _create_main_layout(self):
         """创建主要布局"""
-        # 创建主框架
         main_frame = ttk.Frame(self.root)
         main_frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
-        
-        # 创建左侧面板（图片列表和导出设置）
+
+        # 左侧采用垂直分割，图片列表和导出设置各占一半
         left_panel = ttk.Frame(main_frame, width=250)
         left_panel.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 5))
         left_panel.pack_propagate(False)
-        
+
+        # 使用PanedWindow实现1:1分割
+        left_split = ttk.PanedWindow(left_panel, orient=tk.VERTICAL)
+        left_split.pack(fill=tk.BOTH, expand=True)
+
         # 图片列表组件
-        list_frame = ttk.LabelFrame(left_panel, text="图片列表", padding=5)
-        list_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 5))
-        
+        list_frame = ttk.LabelFrame(left_split, text="图片列表", padding=5)
+        left_split.add(list_frame, weight=1)
         self.image_list = ImageListWidget(list_frame, self._on_image_selected)
-        
+
         # 导出设置组件
-        export_frame = ttk.LabelFrame(left_panel, text="导出设置", padding=5)
-        export_frame.pack(fill=tk.X)
-        
+        export_frame = ttk.LabelFrame(left_split, text="导出设置", padding=5)
+        left_split.add(export_frame, weight=1)
         self.export_panel = ExportPanel(export_frame)
-        
-        # 创建中间面板（预览区域）
+
+        # 中间面板（预览区域）
         center_panel = ttk.Frame(main_frame)
         center_panel.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 5))
-        
         preview_frame = ttk.LabelFrame(center_panel, text="预览", padding=5)
         preview_frame.pack(fill=tk.BOTH, expand=True)
-        
         self.preview_panel = PreviewPanel(preview_frame)
-        
-        # 创建右侧面板（水印设置）
+
+        # 右侧（水印设置）
         right_panel = ttk.Frame(main_frame, width=300)
         right_panel.pack(side=tk.RIGHT, fill=tk.Y)
         right_panel.pack_propagate(False)
-        
         watermark_frame = ttk.LabelFrame(right_panel, text="水印设置", padding=5)
         watermark_frame.pack(fill=tk.BOTH, expand=True)
-        
         self.watermark_panel = WatermarkPanel(watermark_frame, self._on_watermark_changed)
     
     def _bind_events(self):
