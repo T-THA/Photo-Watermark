@@ -555,19 +555,25 @@ class MainWindow:
         if success_count > 0:
             result = messagebox.askyesno("打开输出目录", "是否打开输出目录查看结果？")
             if result:
-                import subprocess
+                import os
                 import platform
-                
                 output_dir = self.export_panel.get_output_directory()
-                try:
-                    if platform.system() == "Windows":
-                        subprocess.run(["explorer", output_dir])
-                    elif platform.system() == "Darwin":  # macOS
-                        subprocess.run(["open", output_dir])
-                    else:  # Linux
-                        subprocess.run(["xdg-open", output_dir])
-                except Exception as e:
-                    print(f"打开目录失败: {e}")
+                abs_dir = os.path.abspath(output_dir)
+                if os.path.isdir(abs_dir):
+                    try:
+                        if platform.system() == "Windows":
+                            os.startfile(abs_dir)
+                        elif platform.system() == "Darwin":  # macOS
+                            import subprocess
+                            subprocess.run(["open", abs_dir])
+                        else:  # Linux
+                            import subprocess
+                            subprocess.run(["xdg-open", abs_dir])
+                    except Exception as e:
+                        print(f"打开目录失败: {e}")
+                        messagebox.showerror("打开目录失败", f"无法打开输出目录: {abs_dir}\n{str(e)}")
+                else:
+                    messagebox.showerror("目录不存在", f"输出目录不存在: {abs_dir}")
     
     def _on_processing_error(self, error_msg):
         """处理错误回调"""

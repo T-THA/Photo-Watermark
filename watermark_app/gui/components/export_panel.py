@@ -227,10 +227,23 @@ class ExportPanel:
     def _on_format_changed(self, event=None):
         """格式改变事件"""
         format_type = self.format_var.get()
-        
         # 控制JPEG质量设置的显示
         if format_type == "JPEG":
-            self.quality_frame.pack(fill=tk.X, pady=(0, 10), before=self.main_frame.winfo_children()[2])
+            # 保证插入到输出格式设置下方
+            children = self.main_frame.winfo_children()
+            idx = None
+            for i, child in enumerate(children):
+                if hasattr(child, 'cget') and child.cget('text') == "输出格式":
+                    idx = i
+                    break
+            if self.quality_frame.winfo_manager():
+                self.quality_frame.pack_forget()
+            # 目标组件必须已 pack 才能用 before，否则用普通 pack
+            target = children[idx+1] if idx is not None and len(children) > idx+1 and children[idx+1].winfo_manager() else None
+            if target:
+                self.quality_frame.pack(fill=tk.X, pady=(0, 10), before=target)
+            else:
+                self.quality_frame.pack(fill=tk.X, pady=(0, 10))
         else:
             self.quality_frame.pack_forget()
     
