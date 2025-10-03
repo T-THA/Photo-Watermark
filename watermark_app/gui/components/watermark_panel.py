@@ -8,6 +8,8 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Callable, Optional
 from core.watermark_engine import WatermarkConfig
+import os
+from pathlib import Path
 
 
 class WatermarkPanel:
@@ -75,6 +77,8 @@ class WatermarkPanel:
                                   width=10, command=self._on_setting_changed)
         size_spinbox.pack()
         
+        # 字体样式（粗体/斜体）已删除
+        
         # 字体颜色
         color_frame = ttk.LabelFrame(parent, text="字体颜色", padding=10)
         color_frame.pack(fill=tk.X, pady=(0, 10))
@@ -130,21 +134,60 @@ class WatermarkPanel:
     
     def _create_advanced_settings(self, parent):
         """创建高级设置"""
-        # 字体设置
-        font_frame = ttk.LabelFrame(parent, text="字体设置 (高级功能)", padding=10)
+        from PIL import ImageFont
+        font_frame = ttk.LabelFrame(parent, text="字体选择 (高级功能)", padding=10)
         font_frame.pack(fill=tk.X, pady=(0, 10))
-        
-        # 字体样式选项
-        self.bold_var = tk.BooleanVar(value=self.config.bold)
-        self.italic_var = tk.BooleanVar(value=self.config.italic)
-        
-        style_frame = ttk.Frame(font_frame)
-        style_frame.pack(fill=tk.X)
-        
-        ttk.Checkbutton(style_frame, text="粗体", variable=self.bold_var,
-                       command=self._on_setting_changed).pack(side=tk.LEFT)
-        ttk.Checkbutton(style_frame, text="斜体", variable=self.italic_var,
-                       command=self._on_setting_changed).pack(side=tk.LEFT, padx=(20, 0))
+        # 设置默认字体为微软雅黑
+        default_display_name = "微软雅黑 (Microsoft YaHei)"
+        self.font_family_var = tk.StringVar(value=default_display_name)
+        font_dir = Path(r"C:/Windows/Fonts")
+        font_files = []
+        font_name_map = {}
+        manual_map = {
+            "simhei": "黑体 (SimHei)",
+            "simsun": "宋体 (SimSun)",
+            "msyh": "微软雅黑 (Microsoft YaHei)",
+            "msyhbd": "微软雅黑 Bold",
+            "msyhl": "微软雅黑 Light",
+            "arial": "Arial",
+            "times": "Times New Roman",
+            "calibri": "Calibri",
+            "consola": "Consolas",
+            "cour": "Courier New",
+            "dejavusans": "DejaVu Sans",
+            "liberationsans": "Liberation Sans",
+            "fangsong": "仿宋 (FangSong)",
+            "kaiu": "楷体 (KaiTi)",
+            "stsong": "华文宋体 (STSong)",
+            "stfangsong": "华文仿宋 (STFangSong)",
+            "stzhongsong": "华文中宋 (STZhongsong)",
+            "stxinwei": "华文新魏 (STXinwei)",
+            "stcaiyun": "华文彩云 (STCaiyun)"
+        }
+        if font_dir.exists():
+            for f in font_dir.iterdir():
+                if f.suffix.lower() in [".ttf", ".ttc", ".otf"]:
+                    name = f.stem
+                    display_name = manual_map.get(name.lower(), None)
+                    if not display_name:
+                        try:
+                            font_obj = ImageFont.truetype(str(f), 20)
+                            font_name = font_obj.getname()[0]
+                            display_name = str(font_name)
+                        except Exception:
+                            display_name = str(name)
+                    # 防止编码异常
+                    try:
+                        display_name = str(display_name)
+                    except Exception:
+                        display_name = name
+                    font_files.append(display_name)
+                    font_name_map[display_name] = str(f)
+        font_files = sorted(set(font_files))
+        self._font_path_map = font_name_map
+        font_dropdown = ttk.Combobox(font_frame, textvariable=self.font_family_var, values=font_files, state="readonly", width=30)
+        font_dropdown.pack(fill=tk.X)
+        font_dropdown.bind("<<ComboboxSelected>>", self._on_setting_changed)
         
         # 阴影设置
         shadow_frame = ttk.LabelFrame(parent, text="阴影效果 (高级功能)", padding=10)
@@ -265,11 +308,14 @@ class WatermarkPanel:
         self.config.position = self.position_var.get()
         self.config.x_offset = self.x_offset_var.get()
         self.config.y_offset = self.y_offset_var.get()
-        self.config.bold = self.bold_var.get()
-        self.config.italic = self.italic_var.get()
+        # 已删除粗体/斜体相关
         self.config.shadow = self.shadow_var.get()
         self.config.shadow_color = self.shadow_color_var.get()
         self.config.rotation = self.rotation_var.get()
+        # 字体选择（传递路径）
+        font_key = self.font_family_var.get() if hasattr(self, 'font_family_var') else "微软雅黑 (Microsoft YaHei)"
+        font_path = self._font_path_map.get(font_key, font_key)
+        self.config.font_family = font_path
         
         return self.config
     
@@ -287,8 +333,7 @@ class WatermarkPanel:
         self.position_var.set(config.position)
         self.x_offset_var.set(config.x_offset)
         self.y_offset_var.set(config.y_offset)
-        self.bold_var.set(config.bold)
-        self.italic_var.set(config.italic)
+        # 已删除粗体/斜体相关
         self.shadow_var.set(config.shadow)
         self.shadow_color_var.set(config.shadow_color)
         self.rotation_var.set(config.rotation)

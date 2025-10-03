@@ -183,56 +183,38 @@ class WatermarkEngine:
             return None
     
     def _get_font(self, font_family: str, size: int, bold: bool = False, italic: bool = False):
-        """获取字体对象，带缓存"""
+        """获取字体对象，带缓存，修复default字体大小和样式问题"""
         cache_key = f"{font_family}_{size}_{bold}_{italic}"
-        
         if cache_key in self._font_cache:
             return self._font_cache[cache_key]
-        
         font = None
-        
-        if font_family != "default":
+        # default特殊处理
+        if font_family in ["default", "默认"] or not font_family:
+            # load_default()不支持大小，需用truetype加载常用字体
             try:
-                # 尝试加载指定字体
-                font = ImageFont.truetype(font_family, size)
-            except:
-                font = None
-        
-        # 如果无法加载指定字体，使用系统默认字体
-        if font is None:
-            try:
-                # 尝试加载系统默认字体
-                if bold or italic:
-                    # 对于粗体或斜体，尝试加载相应的字体文件
-                    import platform
-                    system = platform.system()
-                    
-                    if system == "Windows":
-                        if bold and italic:
-                            font_path = "C:/Windows/Fonts/arialbi.ttf"
-                        elif bold:
-                            font_path = "C:/Windows/Fonts/arialbd.ttf"
-                        elif italic:
-                            font_path = "C:/Windows/Fonts/ariali.ttf"
-                        else:
-                            font_path = "C:/Windows/Fonts/arial.ttf"
-                        
-                        font = ImageFont.truetype(font_path, size)
-                    else:
-                        # 对于非Windows系统，使用默认字体
-                        font = ImageFont.load_default()
-                else:
-                    # 普通字体
-                    import platform
-                    if platform.system() == "Windows":
-                        font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", size)
-                    else:
-                        font = ImageFont.load_default()
-            except:
-                # 最后的备选方案
+                # 优先用Arial
+                font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", size)
+            except Exception:
                 font = ImageFont.load_default()
-        
-        # 缓存字体
+        else:
+            # 其它字体直接用路径加载
+            try:
+                # 仅英文常用字体支持粗体/斜体
+                basename = os.path.basename(font_family).lower()
+                if basename.startswith("arial"):
+                    if bold and italic:
+                        font_path = "C:/Windows/Fonts/arialbi.ttf"
+                    elif bold:
+                        font_path = "C:/Windows/Fonts/arialbd.ttf"
+                    elif italic:
+                        font_path = "C:/Windows/Fonts/ariali.ttf"
+                    else:
+                        font_path = font_family
+                    font = ImageFont.truetype(font_path, size)
+                else:
+                    font = ImageFont.truetype(font_family, size)
+            except Exception:
+                font = ImageFont.load_default()
         self._font_cache[cache_key] = font
         return font
     
