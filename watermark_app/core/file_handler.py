@@ -1,33 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-文件处理模块 - 处理图片文件的导入、导出和格式转换
+文件处理模块 - 负责图片文件的管理、缩略图生成和导出
 """
 
 import os
-import sys
+import io
+import hashlib
 from pathlib import Path
-from typing import List, Optional, Dict, Any, Callable
-from PIL import Image
+from PIL import Image, ImageTk
+from typing import List, Optional, Callable, Dict, Any, Tuple
 from dataclasses import dataclass
 from datetime import datetime
-
-# 添加父目录到Python路径以导入原项目的工具模块
-project_root = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(project_root))
-
-try:
-    from utils.exif_reader import is_image_file
-except ImportError:
-    # 如果无法导入，提供一个简单的替代实现
-    def is_image_file(file_path: str) -> bool:
-        """简单的图片文件检查实现"""
-        if not os.path.isfile(file_path):
-            return False
-        
-        supported_extensions = {'.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.tif'}
-        file_ext = Path(file_path).suffix.lower()
-        return file_ext in supported_extensions
+import json
 
 
 @dataclass
@@ -35,317 +20,361 @@ class ImageInfo:
     """图片信息数据类"""
     path: str
     filename: str
-    size: int  # 文件大小（字节）
-    dimensions: tuple  # (width, height)
+    size: Tuple[int, int]
+    file_size: int
     format: str
-    mode: str
-    has_exif: bool = False
+    thumbnail: Optional[ImageTk.PhotoImage] = None
+    thumbnail_data: Optional[bytes] = None
+    selected: bool = False
 
 
 @dataclass
 class ExportSettings:
     """导出设置数据类"""
     output_dir: str
-    format: str = "JPEG"  # JPEG, PNG
-    quality: int = 95  # JPEG质量 (1-100)
-    naming_rule: str = "suffix"  # "keep", "prefix", "suffix", "template"
-    prefix: str = "wm_"
-    suffix: str = "_watermarked"
-    template: str = "{filename}_{date}_{time}"
+    format: str = "JPEG"
+    quality: int = 95
+    naming_rule: str = "keep"  # keep, prefix, suffix, template
+    prefix: str = ""
+    suffix: str = "_watermark"
+    template: str = "{filename}_{datetime}"
     resize_enabled: bool = False
-    resize_mode: str = "keep"  # "keep", "width", "height", "percent", "custom"
+    resize_mode: str = "keep"  # keep, width, height, percent, custom
     target_width: int = 1920
     target_height: int = 1080
     resize_percent: float = 100.0
     keep_aspect_ratio: bool = True
 
 
+def is_image_file(file_path: str) -> bool:
+    """检查文件是否为支持的图片格式"""
+    try:
+        with Image.open(file_path) as img:
+            return True
+    except:
+        return False
+
+
 class FileHandler:
     """文件处理器"""
     
     def __init__(self):
-        self.supported_formats = {
-            '.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.tif'
-        }
         self.image_list: List[ImageInfo] = []
+        self.supported_formats = {'.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.tif', '.webp'}
+        self.thumbnail_size = (120, 120)
         self.progress_callback: Optional[Callable] = None
     
     def set_progress_callback(self, callback: Callable[[int, int, str], None]):
         """设置进度回调函数"""
         self.progress_callback = callback
     
-    def scan_directory(self, directory: str, recursive: bool = False) -> List[str]:
-        """
-        扫描目录中的图片文件
-        
-        Args:
-            directory: 目录路径
-            recursive: 是否递归扫描子目录
-            
-        Returns:
-            图片文件路径列表
-        """
-        image_files = []
-        
-        if recursive:
-            for root, dirs, files in os.walk(directory):
-                for file in files:
-                    file_path = os.path.join(root, file)
-                    if is_image_file(file_path):
-                        image_files.append(file_path)
-        else:
-            for file in os.listdir(directory):
-                file_path = os.path.join(directory, file)
-                if os.path.isfile(file_path) and is_image_file(file_path):
-                    image_files.append(file_path)
-        
-        return sorted(image_files)
-    
     def add_images(self, file_paths: List[str]) -> List[ImageInfo]:
-        """
-        添加图片到处理列表
-        
-        Args:
-            file_paths: 图片文件路径列表
-            
-        Returns:
-            成功添加的图片信息列表
-        """
+        """添加图片到列表"""
         added_images = []
         
         for file_path in file_paths:
+            if self._is_already_added(file_path):
+                continue
+            
             try:
-                if not is_image_file(file_path):
-                    continue
-                
-                # 检查文件是否已存在
-                if any(img.path == file_path for img in self.image_list):
-                    continue
-                
-                # 获取图片信息
-                image_info = self._get_image_info(file_path)
+                image_info = self._create_image_info(file_path)
                 if image_info:
                     self.image_list.append(image_info)
                     added_images.append(image_info)
-                    
             except Exception as e:
-                print(f"添加图片 {file_path} 失败: {e}")
+                print(f"添加图片失败 {file_path}: {e}")
         
         return added_images
     
-    def remove_images(self, indices: List[int]):
+    def remove_image(self, index: int) -> bool:
         """移除指定索引的图片"""
-        # 按倒序删除，避免索引变化问题
-        for index in sorted(indices, reverse=True):
-            if 0 <= index < len(self.image_list):
-                del self.image_list[index]
+        if 0 <= index < len(self.image_list):
+            del self.image_list[index]
+            return True
+        return False
     
     def clear_images(self):
         """清空图片列表"""
         self.image_list.clear()
     
     def get_image_list(self) -> List[ImageInfo]:
-        """获取当前图片列表"""
+        """获取图片列表"""
         return self.image_list.copy()
     
+    def get_image_info(self, index: int) -> Optional[ImageInfo]:
+        """获取指定索引的图片信息"""
+        if 0 <= index < len(self.image_list):
+            return self.image_list[index]
+        return None
+    
+    def scan_directory(self, directory: str, recursive: bool = True) -> List[str]:
+        """扫描目录中的图片文件"""
+        image_files = []
+        directory_path = Path(directory)
+        
+        if not directory_path.exists() or not directory_path.is_dir():
+            return image_files
+        
+        try:
+            if recursive:
+                # 递归扫描
+                for file_path in directory_path.rglob('*'):
+                    if file_path.is_file() and self._is_supported_format(file_path):
+                        image_files.append(str(file_path))
+            else:
+                # 只扫描当前目录
+                for file_path in directory_path.iterdir():
+                    if file_path.is_file() and self._is_supported_format(file_path):
+                        image_files.append(str(file_path))
+        except Exception as e:
+            print(f"扫描目录失败 {directory}: {e}")
+        
+        return sorted(image_files)
+    
+    def generate_thumbnail(self, image_path: str, size: Tuple[int, int] = None) -> Optional[ImageTk.PhotoImage]:
+        """生成缩略图"""
+        if size is None:
+            size = self.thumbnail_size
+        
+        try:
+            with Image.open(image_path) as img:
+                # 创建缩略图
+                img.thumbnail(size, Image.Resampling.LANCZOS)
+                
+                # 转换为PhotoImage
+                return ImageTk.PhotoImage(img)
+        except Exception as e:
+            print(f"生成缩略图失败 {image_path}: {e}")
+            return None
+    
+    def generate_thumbnail_data(self, image_path: str, size: Tuple[int, int] = None) -> Optional[bytes]:
+        """生成缩略图数据（用于存储）"""
+        if size is None:
+            size = self.thumbnail_size
+
+        try:
+            with Image.open(image_path) as img:
+                # 创建缩略图
+                img.thumbnail(size, Image.Resampling.LANCZOS)
+                # 转换为RGB（JPEG不支持透明通道）
+                if img.mode in ("RGBA", "LA"):
+                    background = Image.new("RGB", img.size, (255, 255, 255))
+                    background.paste(img, mask=img.split()[-1])
+                    img = background
+                else:
+                    img = img.convert("RGB")
+                # 转换为字节数据
+                buffer = io.BytesIO()
+                img.save(buffer, format='JPEG', quality=85)
+                return buffer.getvalue()
+        except Exception as e:
+            print(f"生成缩略图数据失败 {image_path}: {e}")
+            return None
+    
     def export_images(self, processed_images: List[Image.Image], 
-                     settings: ExportSettings) -> Dict[str, Any]:
-        """
-        导出处理后的图片
-        
-        Args:
-            processed_images: 处理后的图片列表
-            settings: 导出设置
-            
-        Returns:
-            导出结果统计
-        """
-        if len(processed_images) != len(self.image_list):
-            raise ValueError("处理后的图片数量与原图片列表不匹配")
-        
-        # 确保输出目录存在
-        os.makedirs(settings.output_dir, exist_ok=True)
-        
+                     export_settings: ExportSettings) -> Dict[str, Any]:
+        """导出处理后的图片"""
         results = {
             'success_count': 0,
             'failed_count': 0,
             'failed_files': [],
-            'output_files': []
+            'exported_files': []
         }
+        
+        # 确保输出目录存在
+        output_dir = Path(export_settings.output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
         
         total_count = len(processed_images)
         
-        for i, (processed_img, original_info) in enumerate(zip(processed_images, self.image_list)):
+        for i, (image, image_info) in enumerate(zip(processed_images, self.image_list)):
             try:
-                # 通知进度
+                # 调用进度回调
                 if self.progress_callback:
-                    self.progress_callback(i + 1, total_count, f"导出 {original_info.filename}")
+                    self.progress_callback(i + 1, total_count, image_info.filename)
                 
                 # 生成输出文件名
-                output_filename = self._generate_filename(original_info, settings)
-                output_path = os.path.join(settings.output_dir, output_filename)
+                output_filename = self._generate_output_filename(image_info, export_settings)
+                output_path = output_dir / output_filename
                 
                 # 处理图片尺寸调整
-                final_image = self._resize_image(processed_img, settings) if settings.resize_enabled else processed_img
+                final_image = self._resize_image(image, export_settings)
                 
                 # 保存图片
                 save_kwargs = {}
-                if settings.format.upper() == 'JPEG':
-                    save_kwargs['quality'] = settings.quality
+                if export_settings.format.upper() == 'JPEG':
+                    save_kwargs['quality'] = export_settings.quality
                     save_kwargs['optimize'] = True
-                elif settings.format.upper() == 'PNG':
+                elif export_settings.format.upper() == 'PNG':
                     save_kwargs['optimize'] = True
                 
-                final_image.save(output_path, format=settings.format, **save_kwargs)
+                final_image.save(str(output_path), format=export_settings.format, **save_kwargs)
                 
                 results['success_count'] += 1
-                results['output_files'].append(output_path)
+                results['exported_files'].append(str(output_path))
                 
             except Exception as e:
-                print(f"导出 {original_info.filename} 失败: {e}")
+                print(f"导出图片失败 {image_info.filename}: {e}")
                 results['failed_count'] += 1
-                results['failed_files'].append(original_info.filename)
+                results['failed_files'].append(image_info.filename)
         
         return results
     
-    def _get_image_info(self, file_path: str) -> Optional[ImageInfo]:
-        """获取图片详细信息"""
+    def get_selection_info(self) -> Dict[str, Any]:
+        """获取选择状态信息"""
+        total_count = len(self.image_list)
+        selected_count = sum(1 for img in self.image_list if img.selected)
+        
+        return {
+            'total_count': total_count,
+            'selected_count': selected_count,
+            'has_selection': selected_count > 0
+        }
+    
+    def select_all(self):
+        """全选图片"""
+        for image_info in self.image_list:
+            image_info.selected = True
+    
+    def select_none(self):
+        """取消所有选择"""
+        for image_info in self.image_list:
+            image_info.selected = False
+    
+    def invert_selection(self):
+        """反选"""
+        for image_info in self.image_list:
+            image_info.selected = not image_info.selected
+    
+    def set_selection(self, index: int, selected: bool):
+        """设置指定图片的选择状态"""
+        if 0 <= index < len(self.image_list):
+            self.image_list[index].selected = selected
+    
+    def _create_image_info(self, file_path: str) -> Optional[ImageInfo]:
+        """创建图片信息对象"""
         try:
+            path_obj = Path(file_path)
+            if not path_obj.exists():
+                return None
+            
+            # 获取文件基本信息
+            file_size = path_obj.stat().st_size
+            filename = path_obj.name
+            
+            # 获取图片信息
             with Image.open(file_path) as img:
-                file_stat = os.stat(file_path)
-                
-                return ImageInfo(
-                    path=file_path,
-                    filename=os.path.basename(file_path),
-                    size=file_stat.st_size,
-                    dimensions=img.size,
-                    format=img.format or "Unknown",
-                    mode=img.mode,
-                    has_exif=hasattr(img, '_getexif') and img._getexif() is not None
-                )
+                size = img.size
+                format_name = img.format or "Unknown"
+            
+            # 生成缩略图
+            thumbnail = self.generate_thumbnail(file_path)
+            thumbnail_data = self.generate_thumbnail_data(file_path)
+            
+            return ImageInfo(
+                path=str(file_path),
+                filename=filename,
+                size=size,
+                file_size=file_size,
+                format=format_name,
+                thumbnail=thumbnail,
+                thumbnail_data=thumbnail_data
+            )
+            
         except Exception as e:
-            print(f"获取图片信息失败 {file_path}: {e}")
+            print(f"创建图片信息失败 {file_path}: {e}")
             return None
     
-    def _generate_filename(self, image_info: ImageInfo, settings: ExportSettings) -> str:
+    def _is_already_added(self, file_path: str) -> bool:
+        """检查文件是否已经添加"""
+        abs_path = os.path.abspath(file_path)
+        return any(os.path.abspath(img.path) == abs_path for img in self.image_list)
+    
+    def _is_supported_format(self, file_path: Path) -> bool:
+        """检查是否为支持的格式"""
+        return file_path.suffix.lower() in self.supported_formats
+    
+    def _generate_output_filename(self, image_info: ImageInfo, settings: ExportSettings) -> str:
         """生成输出文件名"""
-        name, ext = os.path.splitext(image_info.filename)
+        base_name = Path(image_info.filename).stem
+        extension = f".{settings.format.lower()}"
         
-        # 确定输出格式的扩展名
-        if settings.format.upper() == 'JPEG':
-            output_ext = '.jpg'
-        elif settings.format.upper() == 'PNG':
-            output_ext = '.png'
-        else:
-            output_ext = ext
+        if settings.format.upper() == "JPEG":
+            extension = ".jpg"
         
         if settings.naming_rule == "keep":
-            output_name = name
+            return f"{base_name}{extension}"
         elif settings.naming_rule == "prefix":
-            output_name = f"{settings.prefix}{name}"
+            return f"{settings.prefix}{base_name}{extension}"
         elif settings.naming_rule == "suffix":
-            output_name = f"{name}{settings.suffix}"
+            return f"{base_name}{settings.suffix}{extension}"
         elif settings.naming_rule == "template":
-            # 模板变量替换
+            # 处理模板变量
+            template = settings.template
             now = datetime.now()
-            variables = {
-                'filename': name,
-                'date': now.strftime('%Y%m%d'),
-                'time': now.strftime('%H%M%S'),
-                'datetime': now.strftime('%Y%m%d_%H%M%S')
+            
+            replacements = {
+                '{filename}': base_name,
+                '{date}': now.strftime('%Y%m%d'),
+                '{time}': now.strftime('%H%M%S'),
+                '{datetime}': now.strftime('%Y%m%d_%H%M%S')
             }
-            output_name = settings.template.format(**variables)
-        else:
-            output_name = f"{name}{settings.suffix}"
+            
+            for placeholder, value in replacements.items():
+                template = template.replace(placeholder, value)
+            
+            return f"{template}{extension}"
         
-        # 检查文件名冲突
-        base_name = output_name
-        counter = 1
-        while os.path.exists(os.path.join(settings.output_dir, f"{output_name}{output_ext}")):
-            output_name = f"{base_name}_{counter}"
-            counter += 1
-        
-        return f"{output_name}{output_ext}"
+        return f"{base_name}{extension}"
     
     def _resize_image(self, image: Image.Image, settings: ExportSettings) -> Image.Image:
         """调整图片尺寸"""
-        if not settings.resize_enabled:
+        if not settings.resize_enabled or settings.resize_mode == "keep":
             return image
         
-        current_width, current_height = image.size
+        original_size = image.size
         
-        if settings.resize_mode == "keep":
-            return image
-        elif settings.resize_mode == "width":
+        if settings.resize_mode == "width":
+            # 按宽度调整
             if settings.keep_aspect_ratio:
-                ratio = settings.target_width / current_width
-                new_height = int(current_height * ratio)
+                ratio = settings.target_width / original_size[0]
+                new_height = int(original_size[1] * ratio)
                 new_size = (settings.target_width, new_height)
             else:
-                new_size = (settings.target_width, current_height)
+                new_size = (settings.target_width, original_size[1])
+        
         elif settings.resize_mode == "height":
+            # 按高度调整
             if settings.keep_aspect_ratio:
-                ratio = settings.target_height / current_height
-                new_width = int(current_width * ratio)
+                ratio = settings.target_height / original_size[1]
+                new_width = int(original_size[0] * ratio)
                 new_size = (new_width, settings.target_height)
             else:
-                new_size = (current_width, settings.target_height)
+                new_size = (original_size[0], settings.target_height)
+        
         elif settings.resize_mode == "percent":
+            # 按百分比调整
             scale = settings.resize_percent / 100.0
-            new_width = int(current_width * scale)
-            new_height = int(current_height * scale)
+            new_width = int(original_size[0] * scale)
+            new_height = int(original_size[1] * scale)
             new_size = (new_width, new_height)
+        
         elif settings.resize_mode == "custom":
+            # 自定义尺寸
             if settings.keep_aspect_ratio:
-                # 计算适合的尺寸
-                width_ratio = settings.target_width / current_width
-                height_ratio = settings.target_height / current_height
+                # 保持宽高比，选择较小的缩放比例
+                width_ratio = settings.target_width / original_size[0]
+                height_ratio = settings.target_height / original_size[1]
                 ratio = min(width_ratio, height_ratio)
-                new_width = int(current_width * ratio)
-                new_height = int(current_height * ratio)
+                
+                new_width = int(original_size[0] * ratio)
+                new_height = int(original_size[1] * ratio)
                 new_size = (new_width, new_height)
             else:
                 new_size = (settings.target_width, settings.target_height)
+        
         else:
             return image
         
-        # 使用高质量重采样
+        # 执行调整
         return image.resize(new_size, Image.Resampling.LANCZOS)
-    
-    def validate_output_directory(self, output_dir: str, input_paths: List[str]) -> Dict[str, Any]:
-        """
-        验证输出目录
-        
-        Returns:
-            验证结果字典
-        """
-        result = {
-            'valid': True,
-            'warnings': [],
-            'errors': []
-        }
-        
-        # 检查目录是否存在
-        if not os.path.exists(output_dir):
-            try:
-                os.makedirs(output_dir, exist_ok=True)
-            except Exception as e:
-                result['valid'] = False
-                result['errors'].append(f"无法创建输出目录: {e}")
-                return result
-        
-        # 检查写入权限
-        if not os.access(output_dir, os.W_OK):
-            result['valid'] = False
-            result['errors'].append("输出目录没有写入权限")
-            return result
-        
-        # 检查是否与输入文件在同一目录（警告）
-        output_dir_abs = os.path.abspath(output_dir)
-        for input_path in input_paths:
-            input_dir_abs = os.path.abspath(os.path.dirname(input_path))
-            if output_dir_abs == input_dir_abs:
-                result['warnings'].append("输出目录与原图片目录相同，可能覆盖原文件")
-                break
-        
-        return result

@@ -10,7 +10,6 @@ import os
 from typing import List, Optional
 
 # 导入应用程序模块
-from config.settings import app_settings
 from core.file_handler import FileHandler, ImageInfo
 from core.watermark_engine import WatermarkEngine, WatermarkConfig
 from gui.components.image_list import ImageListWidget
@@ -22,8 +21,9 @@ from gui.components.export_panel import ExportPanel
 class MainWindow:
     """主窗口类"""
     
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, config_manager):
         self.root = root
+        self.config_manager = config_manager
         self.file_handler = FileHandler()
         self.watermark_engine = WatermarkEngine()
         self.current_image_index = 0
@@ -45,10 +45,11 @@ class MainWindow:
     def _setup_window(self):
         """设置窗口属性"""
         # 获取保存的窗口设置
-        width = app_settings.get('window.width', 1200)
-        height = app_settings.get('window.height', 800)
-        x = app_settings.get('window.x', 100)
-        y = app_settings.get('window.y', 100)
+        app_config = self.config_manager.get_config()
+        width = getattr(app_config, "window_width", 1200)
+        height = getattr(app_config, "window_height", 800)
+        x = getattr(app_config, "window_x", 100)
+        y = getattr(app_config, "window_y", 100)
         
         # 设置窗口大小和位置
         self.root.geometry(f"{width}x{height}+{x}+{y}")
@@ -189,19 +190,101 @@ class MainWindow:
     
     def _setup_drag_drop(self):
         """设置拖放功能"""
-        # 简单的拖放实现
-        self.root.bind('<Button-1>', self._on_drag_start)
-        self.root.bind('<B1-Motion>', self._on_drag_motion)
-        self.root.bind('<ButtonRelease-1>', self._on_drag_end)
+        # 为主窗口和相关组件启用拖放
+        self._enable_drag_drop(self.root)
+        
+        # 为图片列表区域启用拖放
+        self.root.after(100, lambda: self._enable_drag_drop(self.image_list.tree))
+    
+    def _enable_drag_drop(self, widget):
+        """为组件启用拖放功能"""
+        # 绑定拖放事件
+        widget.bind('<Button-1>', self._on_drag_enter)
+        widget.bind('<B1-Motion>', self._on_drag_motion)
+        widget.bind('<ButtonRelease-1>', self._on_drop)
+        
+        # 尝试使用tkinterdnd2库（如果可用）
+        try:
+            import tkinterdnd2 as tkdnd
+            # 如果有tkinterdnd2，使用更完整的拖放实现
+            widget.drop_target_register(tkdnd.DND_FILES)
+            widget.dnd_bind('<<Drop>>', self._on_file_drop)
+        except ImportError:
+            # 没有tkinterdnd2，使用简单的实现
+            pass
+    
+    def _on_file_drop(self, event):
+        """文件拖放事件处理"""
+        try:
+            # 获取拖放的文件列表
+            files = event.data.split()
+            image_files = []
+            
+            for file_path in files:
+                # 清理文件路径
+                file_path = file_path.strip('{}')
+                
+                if os.path.isfile(file_path):
+                    # 检查是否是图片文件
+                    try:
+                        from core.file_handler import is_image_file
+                        if is_image_file(file_path):
+                            image_files.append(file_path)
+                    except:
+                        # 如果检查失败，通过扩展名判断
+                        ext = os.path.splitext(file_path)[1].lower()
+                        if ext in ['.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.tif']:
+                            image_files.append(file_path)
+                elif os.path.isdir(file_path):
+                    # 如果是目录，扫描其中的图片文件
+                    dir_images = self.file_handler.scan_directory(file_path, recursive=True)
+                    image_files.extend(dir_images)
+            
+            if image_files:
+                # 添加图片到列表
+                added_images = self.file_handler.add_images(image_files)
+                self.image_list.add_images(added_images)
+                
+                # 更新状态
+                total_count = len(self.file_handler.get_image_list())
+                self.status_label.config(text=f"拖放导入 {len(added_images)} 张图片，共 {total_count} 张")
+                
+                # 选择第一张图片
+                if added_images and self.current_image_index == 0:
+                    self.image_list.select_item(0)
+            else:
+                messagebox.showinfo("提示", "拖放的文件中没有找到支持的图片格式")
+                
+        except Exception as e:
+            print(f"拖放处理失败: {e}")
+            messagebox.showerror("拖放失败", f"处理拖放文件时出错: {str(e)}")
+    
+    def _on_drag_enter(self, event):
+        """拖拽进入事件"""
+        # 可以在这里改变鼠标样式或显示拖放提示
+        pass
+    
+    def _on_drag_motion(self, event):
+        """拖拽移动事件"""
+        # 可以在这里显示拖放位置指示
+        pass
+    
+    def _on_drop(self, event):
+        """简单的拖放结束事件（备用实现）"""
+        # 这是没有tkinterdnd2时的备用实现
+        pass
     
     def _load_settings(self):
         """加载应用设置"""
         # 加载水印设置
-        text = app_settings.get('watermark.text', 'Sample Watermark')
-        font_size = app_settings.get('watermark.font_size', 30)
-        font_color = app_settings.get('watermark.font_color', 'white')
-        position = app_settings.get('watermark.position', 'bottom-right')
-        opacity = app_settings.get('watermark.opacity', 80)
+        app_config = self.config_manager.get_config()
+        # 加载水印设置
+        default_watermark = getattr(app_config, "default_watermarks", {})
+        text = default_watermark.get('text', 'Sample Watermark')
+        font_size = default_watermark.get('font_size', 30)
+        font_color = default_watermark.get('font_color', 'white')
+        position = default_watermark.get('position', 'bottom-right')
+        opacity = default_watermark.get('opacity', 80)
         
         # 应用到水印面板
         self.watermark_panel.set_config(WatermarkConfig(
@@ -213,35 +296,41 @@ class MainWindow:
         ))
         
         # 加载导出设置
-        output_dir = app_settings.get('paths.last_output_dir', '')
+        export_cfg = self.config_manager.get_default_export()
+        output_dir = getattr(export_cfg, "output_dir", "")
         if output_dir:
             self.export_panel.set_output_directory(output_dir)
     
     def _save_settings(self):
         """保存应用设置"""
+        app_config = self.config_manager.get_config()
         # 保存窗口位置和大小
         geometry = self.root.geometry()
         parts = geometry.split('+')
         size_parts = parts[0].split('x')
         
-        app_settings.set('window.width', int(size_parts[0]))
-        app_settings.set('window.height', int(size_parts[1]))
+        app_config.window_width = int(size_parts[0])
+        app_config.window_height = int(size_parts[1])
         if len(parts) >= 3:
-            app_settings.set('window.x', int(parts[1]))
-            app_settings.set('window.y', int(parts[2]))
+            app_config.window_x = int(parts[1])
+            app_config.window_y = int(parts[2])
         
         # 保存水印设置
         config = self.watermark_panel.get_config()
-        app_settings.set('watermark.text', config.text)
-        app_settings.set('watermark.font_size', config.font_size)
-        app_settings.set('watermark.font_color', config.font_color)
-        app_settings.set('watermark.position', config.position)
-        app_settings.set('watermark.opacity', config.opacity)
+        app_config.default_watermark = {
+            'text': config.text,
+            'font_size': config.font_size,
+            'font_color': config.font_color,
+            'position': config.position,
+            'opacity': config.opacity
+        }
         
         # 保存导出设置
         output_dir = self.export_panel.get_output_directory()
         if output_dir:
-            app_settings.set('paths.last_output_dir', output_dir)
+            app_config.default_export = {'output_dir': output_dir}
+        
+        self.config_manager.save_config(app_config)
     
     # 事件处理方法
     def _on_window_configure(self, event):
@@ -280,53 +369,37 @@ class MainWindow:
             ("所有文件", "*.*")
         ]
         
+        initial_dir = self.config_manager.get_last_input_dir()
         files = filedialog.askopenfilenames(
             title="选择图片文件",
             filetypes=filetypes,
-            initialdir=app_settings.get('paths.last_input_dir', '')
+            initialdir=initial_dir
         )
-        
         if files:
-            # 更新最后访问的目录
             last_dir = os.path.dirname(files[0])
-            app_settings.set('paths.last_input_dir', last_dir)
-            
-            # 添加图片到列表
+            self.config_manager.update_last_paths(input_dir=last_dir)
             added_images = self.file_handler.add_images(list(files))
             self.image_list.add_images(added_images)
-            
-            # 更新状态
             total_count = len(self.file_handler.get_image_list())
             self.status_label.config(text=f"已导入 {len(added_images)} 张图片，共 {total_count} 张")
-            
-            # 选择第一张图片
             if added_images and self.current_image_index == 0:
                 self.image_list.select_item(0)
     
     def _import_folder(self):
         """导入文件夹"""
+        initial_dir = self.config_manager.get_last_input_dir()
         folder = filedialog.askdirectory(
             title="选择图片文件夹",
-            initialdir=app_settings.get('paths.last_input_dir', '')
+            initialdir=initial_dir
         )
-        
         if folder:
-            # 更新最后访问的目录
-            app_settings.set('paths.last_input_dir', folder)
-            
-            # 扫描文件夹
+            self.config_manager.update_last_paths(input_dir=folder)
             image_files = self.file_handler.scan_directory(folder, recursive=True)
-            
             if image_files:
-                # 添加图片到列表
                 added_images = self.file_handler.add_images(image_files)
                 self.image_list.add_images(added_images)
-                
-                # 更新状态
                 total_count = len(self.file_handler.get_image_list())
                 self.status_label.config(text=f"从文件夹导入 {len(added_images)} 张图片，共 {total_count} 张")
-                
-                # 选择第一张图片
                 if added_images and self.current_image_index == 0:
                     self.image_list.select_item(0)
             else:
@@ -377,9 +450,134 @@ class MainWindow:
         self._process_images()
     
     def _process_images(self):
-        """处理图片"""
-        # 这里将在后续实现具体的批量处理逻辑
-        messagebox.showinfo("提示", "批量处理功能将在下一阶段实现")
+        """处理图片 - 实现批量水印处理"""
+        image_list = self.file_handler.get_image_list()
+        if not image_list:
+            return
+        
+        # 获取配置
+        config = self.watermark_panel.get_config()
+        export_settings = self.export_panel.get_export_settings()
+        
+        # 验证配置
+        if not config.text or not config.text.strip():
+            messagebox.showwarning("警告", "请输入水印文本")
+            return
+        
+        if not export_settings.output_dir:
+            messagebox.showwarning("警告", "请设置输出目录")
+            return
+        
+        # 开始批量处理
+        self._start_batch_processing(image_list, config, export_settings)
+    
+    def _start_batch_processing(self, image_list, config, export_settings):
+        """开始批量处理"""
+        import threading
+        
+        # 禁用处理按钮
+        self.process_btn.config(state='disabled', text='处理中...')
+        self.progress_var.set(0)
+        
+        def process_worker():
+            """后台处理线程"""
+            processed_images = []
+            total_count = len(image_list)
+            
+            try:
+                for i, image_info in enumerate(image_list):
+                    # 更新进度
+                    progress = (i / total_count) * 100
+                    self.root.after(0, lambda p=progress: self.progress_var.set(p))
+                    self.root.after(0, lambda f=image_info.filename: self.status_label.config(text=f"处理中: {f}"))
+                    
+                    try:
+                        # 加载图片
+                        from PIL import Image
+                        original_image = Image.open(image_info.path)
+                        
+                        # 添加水印
+                        watermarked_image = self.watermark_engine.create_watermark(original_image, config)
+                        processed_images.append(watermarked_image)
+                        
+                    except Exception as e:
+                        print(f"处理图片 {image_info.filename} 失败: {e}")
+                        # 添加原图作为备用
+                        processed_images.append(Image.open(image_info.path))
+                
+                # 导出图片
+                self.root.after(0, lambda: self.status_label.config(text="导出中..."))
+                
+                # 设置进度回调
+                def progress_callback(current, total, filename):
+                    progress = (current / total) * 100
+                    self.root.after(0, lambda p=progress: self.progress_var.set(p))
+                    self.root.after(0, lambda f=filename: self.status_label.config(text=f"导出: {f}"))
+                
+                self.file_handler.set_progress_callback(progress_callback)
+                results = self.file_handler.export_images(processed_images, export_settings)
+                
+                # 完成
+                self.root.after(0, lambda: self._on_processing_complete(results))
+                
+            except Exception as e:
+                error_msg = f"批量处理失败: {str(e)}"
+                self.root.after(0, lambda: self._on_processing_error(error_msg))
+        
+        # 启动处理线程
+        thread = threading.Thread(target=process_worker, daemon=True)
+        thread.start()
+    
+    def _on_processing_complete(self, results):
+        """处理完成回调"""
+        # 恢复界面
+        self.process_btn.config(state='normal', text='开始处理')
+        self.progress_var.set(100)
+        
+        # 显示结果
+        success_count = results['success_count']
+        failed_count = results['failed_count']
+        
+        message = f"处理完成！\n成功: {success_count} 张\n失败: {failed_count} 张"
+        
+        if failed_count > 0:
+            failed_files = '\n'.join(results['failed_files'][:5])  # 显示前5个失败文件
+            if len(results['failed_files']) > 5:
+                failed_files += f"\n... 还有 {len(results['failed_files']) - 5} 个文件"
+            message += f"\n\n失败文件:\n{failed_files}"
+        
+        messagebox.showinfo("处理完成", message)
+        
+        # 更新状态
+        self.status_label.config(text=f"已完成 {success_count} 张图片处理")
+        
+        # 询问是否打开输出目录
+        if success_count > 0:
+            result = messagebox.askyesno("打开输出目录", "是否打开输出目录查看结果？")
+            if result:
+                import subprocess
+                import platform
+                
+                output_dir = self.export_panel.get_output_directory()
+                try:
+                    if platform.system() == "Windows":
+                        subprocess.run(["explorer", output_dir])
+                    elif platform.system() == "Darwin":  # macOS
+                        subprocess.run(["open", output_dir])
+                    else:  # Linux
+                        subprocess.run(["xdg-open", output_dir])
+                except Exception as e:
+                    print(f"打开目录失败: {e}")
+    
+    def _on_processing_error(self, error_msg):
+        """处理错误回调"""
+        # 恢复界面
+        self.process_btn.config(state='normal', text='开始处理')
+        self.progress_var.set(0)
+        self.status_label.config(text="处理失败")
+        
+        # 显示错误
+        messagebox.showerror("处理失败", error_msg)
     
     def _update_preview(self):
         """更新预览"""
@@ -391,8 +589,23 @@ class MainWindow:
         current_image = image_list[self.current_image_index]
         config = self.watermark_panel.get_config()
         
-        # 这里将在后续实现预览更新逻辑
-        self.preview_panel.show_placeholder(current_image.filename)
+        try:
+            # 加载原始图片
+            from PIL import Image
+            original_image = Image.open(current_image.path)
+            
+            # 生成带水印的预览图片
+            if config.text and config.text.strip():
+                # 创建水印图片
+                watermarked_image = self.watermark_engine.create_watermark(original_image, config)
+                self.preview_panel.show_processed_image(watermarked_image, current_image.filename)
+            else:
+                # 显示原始图片
+                self.preview_panel.show_processed_image(original_image, current_image.filename)
+                
+        except Exception as e:
+            print(f"预览更新失败: {e}")
+            self.preview_panel.show_placeholder(f"预览失败: {current_image.filename}")
     
     # 对话框方法
     def _show_settings(self):

@@ -23,10 +23,17 @@ except ImportError:
     def get_capture_date(image_path: str) -> Optional[str]:
         """简单的日期获取实现"""
         try:
-            # 尝试从文件修改时间获取日期
-            import datetime
-            mtime = os.path.getmtime(image_path)
-            return datetime.datetime.fromtimestamp(mtime).strftime('%Y-%m-%d')
+            from PIL import Image
+            from PIL.ExifTags import DATETIME, DATETIMEORIGINAL, DATETIME_DIGITIZED
+            
+            with Image.open(image_path) as img:
+                exif = img._getexif()
+                if exif:
+                    # 尝试获取拍摄日期
+                    for tag_id in [DATETIMEORIGINAL, DATETIME_DIGITIZED, DATETIME]:
+                        if tag_id in exif:
+                            return exif[tag_id]
+            return None
         except:
             return None
 
@@ -103,10 +110,13 @@ class WatermarkEngine:
         
         # 绘制阴影（如果启用）
         if config.shadow:
-            shadow_color = self._parse_color(config.shadow_color) + (alpha,)
+            shadow_color = self._parse_color(config.shadow_color)
+            shadow_alpha = int(alpha * 0.8)  # 阴影稍微透明一些
+            shadow_color_rgba = shadow_color + (shadow_alpha,)
+            
             shadow_x = x + config.shadow_offset[0]
             shadow_y = y + config.shadow_offset[1]
-            draw.text((shadow_x, shadow_y), config.text, font=font, fill=shadow_color)
+            draw.text((shadow_x, shadow_y), config.text, font=font, fill=shadow_color_rgba)
         
         # 绘制主文字
         draw.text((x, y), config.text, font=font, fill=text_color)
@@ -114,9 +124,15 @@ class WatermarkEngine:
         # 如果有旋转，处理旋转
         if config.rotation != 0:
             watermark_layer = watermark_layer.rotate(config.rotation, expand=True)
-            # 重新调整大小以匹配原图
-            if watermark_layer.size != image.size:
-                watermark_layer = watermark_layer.resize(image.size, Image.Resampling.LANCZOS)
+            # 重新计算位置以保持中心对齐
+            new_width, new_height = watermark_layer.size
+            offset_x = (image.width - new_width) // 2
+            offset_y = (image.height - new_height) // 2
+            
+            # 创建新的图层来放置旋转后的水印
+            rotated_layer = Image.new('RGBA', image.size, (255, 255, 255, 0))
+            rotated_layer.paste(watermark_layer, (offset_x, offset_y), watermark_layer)
+            watermark_layer = rotated_layer
         
         # 合并图层
         result = Image.alpha_composite(image, watermark_layer)
@@ -134,17 +150,15 @@ class WatermarkEngine:
             添加水印后的图片对象，失败返回None
         """
         try:
-            # 打开图片
-            image = Image.open(image_path)
-            
             # 获取EXIF日期
             capture_date = get_capture_date(image_path)
             if not capture_date:
-                capture_date = "1970-01-01"
+                print(f"无法获取图片 {image_path} 的EXIF日期信息")
+                return None
             
-            # 创建新的配置，使用EXIF日期作为文本
+            # 创建新的配置，使用EXIF日期作为水印文本
             exif_config = WatermarkConfig(
-                text=capture_date,
+                text=f"拍摄时间: {capture_date}",
                 font_size=config.font_size,
                 font_color=config.font_color,
                 position=config.position,
@@ -160,10 +174,12 @@ class WatermarkEngine:
                 shadow_offset=config.shadow_offset
             )
             
-            return self.create_watermark(image, exif_config)
-            
+            # 加载图片并添加水印
+            with Image.open(image_path) as img:
+                return self.create_watermark(img, exif_config)
+                
         except Exception as e:
-            print(f"处理图片 {image_path} 时出错: {e}")
+            print(f"从EXIF创建水印失败: {e}")
             return None
     
     def _get_font(self, font_family: str, size: int, bold: bool = False, italic: bool = False):
@@ -178,40 +194,42 @@ class WatermarkEngine:
         if font_family != "default":
             try:
                 # 尝试加载指定字体
-                if os.name == 'nt':  # Windows
-                    font_paths = [
-                        f"C:/Windows/Fonts/{font_family}",
-                        f"C:/Windows/Fonts/{font_family}.ttf",
-                        f"C:/Windows/Fonts/{font_family}.ttc"
-                    ]
-                else:  # Unix-like
-                    font_paths = [
-                        f"/System/Library/Fonts/{font_family}",
-                        f"/usr/share/fonts/truetype/{font_family}",
-                        f"/usr/share/fonts/{font_family}"
-                    ]
-                
-                for font_path in font_paths:
-                    if os.path.exists(font_path):
-                        font = ImageFont.truetype(font_path, size)
-                        break
-            except Exception:
-                pass
+                font = ImageFont.truetype(font_family, size)
+            except:
+                font = None
         
         # 如果无法加载指定字体，使用系统默认字体
         if font is None:
             try:
-                if os.name == 'nt':  # Windows
-                    default_fonts = ["arial.ttf", "calibri.ttf", "simhei.ttf"]
-                    for font_name in default_fonts:
-                        try:
-                            font = ImageFont.truetype(font_name, size)
-                            break
-                        except:
-                            continue
-                else:  # Unix-like
-                    font = ImageFont.truetype("DejaVuSans.ttf", size)
+                # 尝试加载系统默认字体
+                if bold or italic:
+                    # 对于粗体或斜体，尝试加载相应的字体文件
+                    import platform
+                    system = platform.system()
+                    
+                    if system == "Windows":
+                        if bold and italic:
+                            font_path = "C:/Windows/Fonts/arialbi.ttf"
+                        elif bold:
+                            font_path = "C:/Windows/Fonts/arialbd.ttf"
+                        elif italic:
+                            font_path = "C:/Windows/Fonts/ariali.ttf"
+                        else:
+                            font_path = "C:/Windows/Fonts/arial.ttf"
+                        
+                        font = ImageFont.truetype(font_path, size)
+                    else:
+                        # 对于非Windows系统，使用默认字体
+                        font = ImageFont.load_default()
+                else:
+                    # 普通字体
+                    import platform
+                    if platform.system() == "Windows":
+                        font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", size)
+                    else:
+                        font = ImageFont.load_default()
             except:
+                # 最后的备选方案
                 font = ImageFont.load_default()
         
         # 缓存字体
@@ -247,13 +265,13 @@ class WatermarkEngine:
             # 默认右下角
             x, y = img_width - text_width - x_offset, img_height - text_height - y_offset
         
-        return max(0, x), max(0, y)
+        return (max(0, x), max(0, y))
     
     def _parse_color(self, color_str: str) -> Tuple[int, int, int]:
         """解析颜色字符串为RGB元组"""
         if color_str.startswith('#'):
             # 十六进制颜色
-            hex_color = color_str.lstrip('#')
+            hex_color = color_str[1:]
             if len(hex_color) == 6:
                 return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
         
@@ -285,4 +303,4 @@ class WatermarkEngine:
         width = bbox[2] - bbox[0]
         height = bbox[3] - bbox[1]
         
-        return width, height
+        return (width, height)

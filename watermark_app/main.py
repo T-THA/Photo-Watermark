@@ -15,15 +15,20 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # 导入应用程序模块
-from config.settings import app_settings
+from config.settings import get_config_manager
 from gui.main_window import MainWindow
 
+try:
+    from tkinterdnd2 import Tk as TkDND
+except ImportError:
+    print('请先安装 tkinterdnd2: pip install tkinterdnd2')
+    sys.exit(1)
 
 def main():
     """主函数"""
     try:
         # 创建主窗口
-        root = tk.Tk()
+        root = TkDND()
         root.withdraw()  # 先隐藏主窗口
         
         # 设置应用程序图标和标题
@@ -37,15 +42,17 @@ def main():
         except Exception:
             pass  # 忽略图标加载错误
         
+        config_manager = get_config_manager()
+        
         # 创建并显示主应用程序窗口
-        app = MainWindow(root)
+        app = MainWindow(root, config_manager)
         
         # 设置窗口关闭处理
         def on_closing():
             """程序关闭时的处理"""
             try:
                 # 保存设置
-                app_settings.save_settings()
+                config_manager.save_config()
                 root.quit()
                 root.destroy()
             except Exception as e:

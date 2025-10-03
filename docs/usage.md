@@ -1,95 +1,170 @@
-# 使用说明
+# WaterMark Pro - 图片水印添加工具
 
-## 目录结构
+一个功能强大的图片水印添加工具，支持批量处理和多种水印样式。
 
-项目具有以下目录结构：
+## 🚀 快速开始
 
-```
-.
-├── core/                   # 核心程序目录
-│   └── main.py             # 主程序入口
-├── utils/                  # 工具模块目录
-│   ├── cli.py              # 命令行参数解析模块
-│   ├── exif_reader.py      # EXIF信息读取模块
-│   └── watermark.py        # 水印处理模块
-├── tests/                  # 测试文件目录
-│   ├── test_exif_reader.py # EXIF信息读取模块测试
-│   └── test_watermark.py   # 水印处理模块测试
-├── images/                 # 存放原始图片文件（用户创建）
-├── watermark/              # 存放处理后的图片文件（自动生成）
-├── docs/                   # 项目文档
-│   └── usage.md            # 使用说明
-├── requirements.txt        # 项目依赖
-├── README.md               # 项目说明文档
-└── LICENSE                 # 许可证文件
-```
+### Windows用户
+双击 `start.bat` 文件即可启动应用程序。
 
-## 准备工作
-
-1. 将需要添加水印的图片放入 `images` 目录中
-2. 确保已安装所有依赖项：
-   ```
-   pip install -r requirements.txt
-   ```
-
-## 使用方法
-
-### 处理整个目录
-
-处理 `images` 目录中的所有图片：
-
+### Linux/Mac用户
 ```bash
-python core/main.py images
+chmod +x start.sh
+./start.sh
 ```
 
-这将处理 `images` 目录中的所有图片，并将添加水印后的图片保存到 `images_watermark` 目录中。
-
-### 处理单个文件
-
-处理单个图片文件：
-
+### 手动启动
 ```bash
-python core/main.py images/sample.jpg
+# 安装依赖
+pip install Pillow>=9.0.0 exifread>=2.3.2
+
+# 启动程序
+python main.py
 ```
 
-这将处理指定的图片文件，并将添加水印后的图片保存到 `watermark` 目录中。
+## ✨ 主要功能
 
-### 自定义水印参数
+### 📸 图片管理
+- **拖拽导入**: 直接拖拽图片文件到界面
+- **批量导入**: 支持选择多个文件或整个文件夹
+- **格式支持**: JPEG、PNG、GIF、BMP、TIFF等常见格式
+- **预览功能**: 实时预览水印效果
+- **双视图**: 列表视图和缩略图视图切换
 
-可以使用以下参数自定义水印：
+### 🎨 水印设置
+- **文本水印**: 自定义文本内容和样式
+- **位置控制**: 九宫格定位 + 精确偏移
+- **字体样式**: 大小、颜色、粗体、斜体
+- **透明度**: 0-100%可调节
+- **阴影效果**: 可选文字阴影
+- **旋转角度**: 支持任意角度旋转
 
-- `-s` 或 `--font-size`：设置字体大小（默认为30）
-- `-c` 或 `--font-color`：设置字体颜色（可以是颜色名称如"red"或十六进制值如"#FF0000"，默认为"white"）
-- `-p` 或 `--position`：设置水印位置（可选值：top-left、top-right、bottom-left、bottom-right、center，默认为bottom-right）
+### 🕐 EXIF时间水印
+- **自动提取**: 自动读取照片拍摄时间
+- **智能格式**: 友好的时间显示格式
+- **批量处理**: 一键为所有照片添加时间水印
 
-示例：
+### 📤 导出功能
+- **输出格式**: JPEG、PNG格式
+- **质量控制**: JPEG质量可调
+- **文件命名**: 多种命名规则
+  - 保持原名
+  - 添加前缀/后缀
+  - 自定义模板（支持日期时间变量）
+- **尺寸调整**: 
+  - 按宽度/高度调整
+  - 按百分比缩放
+  - 自定义尺寸
+  - 保持宽高比
 
-```bash
-python core/main.py images -s 36 -c red -p bottom-right
+### ⚙️ 配置管理
+- **设置保存**: 自动保存用户偏好
+- **模板功能**: 保存和加载水印模板
+- **参数验证**: 智能参数检查和提示
+
+## 🎯 使用场景
+
+### 📷 摄影爱好者
+- 为作品添加版权信息
+- 批量添加拍摄时间
+- 统一的作品标识
+
+### 🎨 设计师
+- 为设计作品添加水印
+- 客户预览版本制作
+- 作品集整理
+
+### 📱 社交媒体
+- 个人照片标记
+- 品牌宣传图片
+- 活动照片处理
+
+### 🏢 商业用途
+- 产品图片保护
+- 企业品牌标识
+- 批量图片处理
+
+## 🔧 技术特点
+
+- **纯Python开发**: 基于Tkinter GUI框架
+- **跨平台支持**: Windows、Linux、macOS
+- **高性能**: 多线程处理，响应迅速
+- **内存优化**: 智能缓存和资源管理
+- **错误处理**: 完善的异常处理机制
+
+## 📂 项目结构
+
+```
+watermark_app/
+├── main.py              # 主程序入口
+├── start.bat           # Windows启动脚本
+├── start.sh            # Linux/Mac启动脚本
+├── test_app.py         # 功能测试脚本
+├── requirements.txt    # 依赖包列表
+├── config/            # 配置模块
+│   └── settings.py    # 应用设置
+├── core/              # 核心功能模块
+│   ├── file_handler.py      # 文件处理
+│   └── watermark_engine.py  # 水印引擎
+├── gui/               # 图形界面
+│   ├── main_window.py       # 主窗口
+│   └── components/          # UI组件
+│       ├── watermark_panel.py   # 水印设置面板
+│       ├── preview_panel.py     # 预览面板
+│       ├── image_list.py        # 图片列表
+│       └── export_panel.py      # 导出面板
+├── utils/             # 工具模块
+│   └── validators.py  # 参数验证
+└── resources/         # 资源文件
+    └── icons/         # 图标文件
 ```
 
-## 输出结果
+## 🐛 故障排除
 
-处理后的图片将根据输入类型保存到不同目录：
+### 常见问题
 
-1. 处理单个文件时：输出到项目根目录下的 `watermark` 目录
-2. 处理目录时：输出到与输入目录同级的 `{目录名}_watermark` 目录
+**Q: 程序无法启动**
+A: 运行 `python test_app.py` 检查环境和依赖
 
-例如：
-- 处理 `images/sample.jpg` → 输出到 `watermark/sample_watermark.jpg`
-- 处理 `images/` 目录 → 输出到 `images_watermark/` 目录
+**Q: 字体显示异常**
+A: 程序会自动选择系统字体，如有问题请检查系统字体安装
 
-## 运行测试
+**Q: 图片无法导入**
+A: 检查图片格式是否支持，确保文件未损坏
 
-项目包含单元测试，可以使用以下命令运行：
+**Q: 内存占用过高**
+A: 避免同时导入过多大尺寸图片，建议分批处理
 
-```bash
-# 运行EXIF读取模块测试
-python -m unittest tests/test_exif_reader.py
+### 性能优化建议
 
-# 运行水印处理模块测试
-python -m unittest tests/test_watermark.py
+1. **批量处理**: 建议单次处理图片数量不超过100张
+2. **图片尺寸**: 超大图片建议先调整尺寸再添加水印
+3. **内存管理**: 处理完成后及时清空图片列表
+4. **硬件要求**: 建议8GB以上内存，多核心CPU
 
-# 运行所有测试
-python -m unittest discover tests
-```
+## 📝 更新日志
+
+### v2.0.0 (当前版本)
+- ✨ 全新GUI界面设计
+- 🚀 批量处理功能
+- 📸 EXIF时间水印支持
+- 🎨 丰富的水印样式选项
+- 📤 强大的导出功能
+- ⚙️ 配置模板系统
+
+### v1.0.0
+- 🎯 基础水印功能
+- 📂 简单文件处理
+- 🖥️ 命令行界面
+
+## 📄 许可证
+
+本项目采用 MIT 许可证 - 详见 [LICENSE](../LICENSE) 文件
+
+## 👨‍💻 开发者
+
+开发团队致力于提供最佳的图片处理体验。
+
+---
+
+**享受使用 WaterMark Pro！** 🎉
