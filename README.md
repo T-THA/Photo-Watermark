@@ -1,115 +1,117 @@
-# 图片水印添加工具
+# 🖼️ 图片水印工具
 
-一个基于Python的命令行工具，可以从图片的EXIF信息中提取拍摄时间，并将其作为水印添加到图片上。
+一款用于在本地批量为图片添加文字/简单水印的轻量化工具，包含图形化预览界面（Tkinter）与命令行工具。支持实时预览、缩放、拖拽平移与交互式水印定位，且可打包为 Windows 可执行文件。
 
-## 功能特点
+---
 
-- 自动读取图片的EXIF信息，提取拍摄时间
-- 在图片上添加日期水印
-- 支持自定义水印字体大小、颜色和位置
-- 支持处理单个图片文件或整个目录
-- 支持多种图片格式（JPEG, PNG, TIFF等）
+## 🔍 主要功能
 
-## 目录结构
+- 实时预览水印效果（可选显示/隐藏）
+- 支持字体、字号、颜色、位置、像素偏移等参数
+- 预览画布支持缩放（百分比 / 适应窗口）与拖拽平移
+- 可在预览中交互式拖动水印并保存偏移
+- 支持批量处理与命令行接口
+- 提供 PyInstaller 打包示例，支持生成 Windows 可执行文件
 
-```
-.
-├── core/                   # 核心程序目录
-│   ├── main.py             # 主程序入口
-│   └── add_custom_watermark.py  # 自定义水印文本工具
-├── utils/                  # 工具模块目录
-│   ├── cli.py              # 命令行参数解析模块
-│   ├── exif_reader.py      # EXIF信息读取模块
-│   └── watermark.py        # 水印处理模块
-├── tests/                  # 测试文件目录
-│   ├── test_exif_reader.py # EXIF信息读取模块测试
-│   └── test_watermark.py   # 水印处理模块测试
-├── images/                 # 存放原始图片文件（用户创建）
-├── watermark/              # 存放处理后的图片文件（自动生成）
-├── docs/                   # 项目文档
-│   ├── usage.md            # 使用说明
-│   ├── prd.md              # 产品需求文档
-│   └── work_plan.md        # 工作计划文档
-├── requirements.txt        # 项目依赖
-├── README.md               # 项目说明文档
-└── LICENSE                 # 许可证文件
-```
+---
 
-## 安装要求
+## 📁 仓库结构（简要）
 
-- Python 3.6+
-- Pillow库
-- exifread库
+- core：水印引擎与文件处理逻辑
+- gui：Tkinter GUI 组件（预览、设置、导出面板等）
+- utils：命令行工具、EXIF 读取等辅助脚本
+- tests：单元测试
+- watermark_app：程序入口与打包配置
 
-## 安装步骤
+---
 
-1. 克隆或下载本项目
-2. 安装依赖包：
-   ```bash
-   pip install -r requirements.txt
-   ```
+## ⚙️ 先决条件
 
-## 命令行程序使用方法
+- Python 3.8+
+- Windows（开发/打包在 Windows 下进行更为方便）
+- 建议使用虚拟环境
 
-### 基本语法
+---
+
+## 🚀 本地运行（Windows 推荐）
+
+1. 克隆仓库并进入项目根目录：
 
 ```bash
-python core/main.py <输入路径> [选项]
+1. git clone <repo-url>
+1. cd <repo-root>
 ```
 
-### 参数说明
+1. 建议创建并激活虚拟环境（Windows 示例）：
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| 输入路径 | 字符串 | 是 | 图片文件路径或包含图片的目录路径 |
-| -s, --font-size | 整数 | 否 | 字体大小，默认30 |
-| -c, --font-color | 字符串 | 否 | 字体颜色，默认"white" |
-| -p, --position | 枚举 | 否 | 水印位置，默认"bottom-right" |
+```powershell
+1. python -m venv .venv
+1. .\.venv\Scripts\activate
+```
 
-### 位置选项
-
-- `top-left`: 左上角
-- `top-right`: 右上角
-- `bottom-left`: 左下角
-- `bottom-right`: 右下角
-- `center`: 居中
-
-### 使用示例
-
-1. 处理images目录中的所有图片：
-   ```bash
-   python core/main.py images
-   ```
-
-2. 指定字体大小、颜色和位置：
-   ```bash
-   python core/main.py images -s 36 -c white -p bottom-right
-   ```
-
-3. 处理单个图片文件：
-   ```bash
-   python core/main.py images/sample.jpg -s 24 -c "#FF0000" -p center
-   ```
-
-4. 使用自定义水印文本（需要交互输入）：
-   ```bash
-   python core/add_custom_watermark.py images -s 40 -c blue -p center
-   ```
-
-## 输出目录结构
-
-根据输入类型，程序会自动创建相应的输出目录：
-
-1. 处理单个文件时：输出到项目根目录下的 `watermark` 目录
-2. 处理目录时：输出到与输入目录同级的 `{目录名}_watermark` 目录
-
-例如：
-- 处理 `images/sample.jpg` → 输出到 `watermark/sample_watermark.jpg`
-- 处理 `images/` 目录 → 输出到 `images_watermark/` 目录
-
-## 运行测试
+1. 安装依赖：
 
 ```bash
-python -m unittest tests/test_exif_reader.py
-python -m unittest tests/test_watermark.py
+1. pip install -r watermark_app/requirements.txt
+# 或项目根的 requirements.txt（若存在）
 ```
+
+1. 运行 GUI（开发模式）：
+
+```bash
+1. python watermark_app/main.py
+```
+
+或直接使用仓库提供的启动脚本：
+
+```powershell
+1. start.bat
+```
+
+---
+
+## 💻 命令行用法（示例）
+
+仓库 utils 下包含命令行脚本示例。示例：
+
+```bash
+python utils/cli.py <输入路径> --font-size 30 --font-color white --position bottom-right
+```
+
+使用 `--help` 查看完整选项：
+
+```bash
+python utils/cli.py --help
+```
+
+---
+
+## 📦 打包为 Windows 可执行文件（PyInstaller）
+
+1. 安装 PyInstaller：
+
+```bash
+1. pip install pyinstaller
+```
+
+1. 使用仓库内的 spec 文件（推荐，确保资源被包含）：
+
+```bash
+1. cd watermark_app
+1. pyinstaller main.spec
+```
+
+1. 单文件打包（可选）：
+
+```bash
+1. pyinstaller --onefile --name watermark_app main.py
+```
+
+构建产物通常位于 `watermark_app/dist/`。注意：Windows 下可能需要额外包含字体、图标等资源，并确保运行时依赖（如 C++ Redistributable）已安装。
+
+---
+
+## 📄 许可
+
+详见仓库根目录 LICENSE 文件。
+本项目采用 MIT 许可证。
