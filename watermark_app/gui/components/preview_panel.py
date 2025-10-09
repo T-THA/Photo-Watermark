@@ -96,15 +96,15 @@ class PreviewPanel:
         # 创建Canvas和滚动条
         self.canvas = tk.Canvas(canvas_frame, bg='#f0f0f0', highlightthickness=0)
         
-        v_scrollbar = ttk.Scrollbar(canvas_frame, orient=tk.VERTICAL, command=self.canvas.yview)
-        h_scrollbar = ttk.Scrollbar(canvas_frame, orient=tk.HORIZONTAL, command=self.canvas.xview)
+        self.v_scrollbar = ttk.Scrollbar(canvas_frame, orient=tk.VERTICAL, command=self.canvas.yview)
+        self.h_scrollbar = ttk.Scrollbar(canvas_frame, orient=tk.HORIZONTAL, command=self.canvas.xview)
         
-        self.canvas.configure(yscrollcommand=v_scrollbar.set, xscrollcommand=h_scrollbar.set)
+        self.canvas.configure(yscrollcommand=self.v_scrollbar.set, xscrollcommand=self.h_scrollbar.set)
         
         # 布局
         self.canvas.grid(row=0, column=0, sticky="nsew")
-        v_scrollbar.grid(row=0, column=1, sticky="ns")
-        h_scrollbar.grid(row=1, column=0, sticky="ew")
+        self.v_scrollbar.grid(row=0, column=1, sticky="ns")
+        self.h_scrollbar.grid(row=1, column=0, sticky="ew")
         
         canvas_frame.grid_rowconfigure(0, weight=1)
         canvas_frame.grid_columnconfigure(0, weight=1)
@@ -330,6 +330,21 @@ class PreviewPanel:
             cur_x = 0.0
             cur_y = 0.0
 
+        # 检查重绘前内容是否完全适配到canvas（即居中显示）
+        try:
+            old_bbox = self.canvas.bbox('all')
+            if old_bbox:
+                ominx, ominy, omaxx, omaxy = old_bbox
+                old_content_w = omaxx - ominx
+                old_content_h = omaxy - ominy
+                old_canvas_w = self.canvas.winfo_width()
+                old_canvas_h = self.canvas.winfo_height()
+                was_centered = not (old_content_w > old_canvas_w or old_content_h > old_canvas_h)
+            else:
+                was_centered = False
+        except Exception:
+            was_centered = False
+
         # 清除之前的显示
         self.canvas.delete("all")
         
@@ -345,39 +360,76 @@ class PreviewPanel:
         # 转换为PhotoImage
         self.display_image = ImageTk.PhotoImage(display_image)
         
-        # 在canvas上显示
+        # 在canvas上显示 - 将图片放置在一个 content 区域内，其 origin 固定为 (0,0)
         canvas_width = self.canvas.winfo_width()
         canvas_height = self.canvas.winfo_height()
-        
-        # 计算居中位置
-        x = max(0, (canvas_width - display_size[0]) // 2)
-        y = max(0, (canvas_height - display_size[1]) // 2)
-        
-        # 添加背景方格图案（用于显示透明度效果）
-        self._draw_transparency_background(x, y, display_size[0], display_size[1])
-        
-        # 显示图片
-        self.canvas.create_image(x, y, anchor=tk.NW, image=self.display_image, tags="main_image")
-        
+
+        # content size should be at least canvas size so scrollregion coordinates are stable
+        content_w = max(display_size[0], canvas_width)
+        content_h = max(display_size[1], canvas_height)
+
+        # 计算图片在 content 内的居中位置（相对于 content 原点）
+        img_x = (content_w - display_size[0]) // 2
+        img_y = (content_h - display_size[1]) // 2
+
+        # 添加背景方格图案（用于显示透明度效果），位置基于 content 原点
+        self._draw_transparency_background(img_x, img_y, display_size[0], display_size[1])
+
+        # 显示图片（在 content 坐标系内），image 的位置稳定且与 scrollregion 对齐
+        self.canvas.create_image(img_x, img_y, anchor=tk.NW, image=self.display_image, tags="main_image")
+
         # 添加标题
         if title:
             self.canvas.create_text(canvas_width // 2, 10, text=title, 
                                    font=("Arial", 12, "bold"), fill="black", tags="title")
         
-        # 更新滚动区域
-        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
-        # 只有在内容大于显示区域时恢复之前的视图位置
+        # 更新滚动区域：确保 scrollregion 至少覆盖 canvas 大小，
+        # 这样当图片较小时，滚动区域不会变小导致点击滚动条把视图重置到左上角
         try:
-            bbox = self.canvas.bbox('all')
-            if bbox:
-                minx, miny, maxx, maxy = bbox
-                content_w = maxx - minx
-                content_h = maxy - miny
-                canvas_w = self.canvas.winfo_width()
-                canvas_h = self.canvas.winfo_height()
-                if content_w > canvas_w or content_h > canvas_h:
-                    self.canvas.xview_moveto(cur_x)
-                    self.canvas.yview_moveto(cur_y)
+            canvas_w = self.canvas.winfo_width()
+            canvas_h = self.canvas.winfo_height()
+            content_w = max(display_size[0], canvas_w)
+            content_h = max(display_size[1], canvas_h)
+            # 设置从 (0,0) 到内容区域
+            self.canvas.configure(scrollregion=(0, 0, content_w, content_h))
+
+            # enable/disable scrollbars so clicks won't move view when content fits
+            try:
+                if display_size[0] <= canvas_w:
+                    self.h_scrollbar.config(state='disabled')
+                else:
+                    self.h_scrollbar.config(state='normal')
+
+                if display_size[1] <= canvas_h:
+                    self.v_scrollbar.config(state='disabled')
+                else:
+                    self.v_scrollbar.config(state='normal')
+            except Exception:
+                pass
+
+            # 如果内容大于canvas，恢复之前的视图fraction；否则保持居中（image 已按中心放置）
+            if display_size[0] > canvas_w or display_size[1] > canvas_h:
+                try:
+                    # 如果之前是居中的（内容fit于canvas），在放大后保持居中 -> 将视图移动到中间（0.5）
+                    if was_centered:
+                        if display_size[0] > canvas_w:
+                            # move so that image center aligns with canvas center
+                            # compute scrollable width and set fraction accordingly
+                            scroll_w = max(1, content_w - canvas_w)
+                            img_center = img_x + display_size[0] / 2.0
+                            target_vx = (img_center - canvas_w / 2.0) / scroll_w
+                            self.canvas.xview_moveto(min(max(target_vx, 0.0), 1.0))
+                        if display_size[1] > canvas_h:
+                            scroll_h = max(1, content_h - canvas_h)
+                            img_center_y = img_y + display_size[1] / 2.0
+                            target_vy = (img_center_y - canvas_h / 2.0) / scroll_h
+                            self.canvas.yview_moveto(min(max(target_vy, 0.0), 1.0))
+                    else:
+                        # 否则恢复之前的视图fraction以保持视口位置
+                        self.canvas.xview_moveto(cur_x)
+                        self.canvas.yview_moveto(cur_y)
+                except Exception:
+                    pass
         except Exception:
             pass
     
@@ -621,11 +673,12 @@ class PreviewPanel:
                     canvas_w = self.canvas.winfo_width()
                     canvas_h = self.canvas.winfo_height()
                     if content_w > canvas_w or content_h > canvas_h:
-                        # store pan start in canvas coordinates
-                        self._pan_start = (self.canvas.canvasx(event.x), self.canvas.canvasy(event.y))
-                        vx = self.canvas.xview()[0]
-                        vy = self.canvas.yview()[0]
-                        self._pan_view_start = (vx, vy)
+                        # store pan start using canvas.scan_mark for robust dragging behavior
+                        try:
+                            # scan_mark expects widget coords
+                            self.canvas.scan_mark(event.x, event.y)
+                        except Exception:
+                            pass
                         self._panning = True
                     else:
                         self._panning = False
@@ -696,32 +749,9 @@ class PreviewPanel:
         # else perform panning if enabled (implement stable pixel -> fraction mapping)
         if getattr(self, '_panning', False):
             try:
-                # compute pixel delta since pan start
-                start_x, start_y = getattr(self, '_pan_start', (self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)))
-                cur_x = self.canvas.canvasx(event.x)
-                cur_y = self.canvas.canvasy(event.y)
-                dx = cur_x - start_x
-                dy = cur_y - start_y
-
-                # scrollregion in canvas coordinates
-                bbox = self.canvas.bbox('all')
-                if not bbox:
-                    return
-                minx, miny, maxx, maxy = bbox
-                scroll_w = max(1, (maxx - minx) - self.canvas.winfo_width())
-                scroll_h = max(1, (maxy - miny) - self.canvas.winfo_height())
-
-                start_vx, start_vy = getattr(self, '_pan_view_start', (0.0, 0.0))
-
-                # calculate fraction delta (note sign so content follows mouse)
-                frac_dx = -dx / scroll_w
-                frac_dy = -dy / scroll_h
-
-                new_vx = min(max(start_vx + frac_dx, 0.0), 1.0)
-                new_vy = min(max(start_vy + frac_dy, 0.0), 1.0)
-
-                self.canvas.xview_moveto(new_vx)
-                self.canvas.yview_moveto(new_vy)
+                # use canvas.scan_dragto for smooth/platform-consistent panning
+                # scan_dragto expects canvas coordinates
+                self.canvas.scan_dragto(event.x, event.y, gain=1)
             except Exception:
                 pass
 

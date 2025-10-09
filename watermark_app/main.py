@@ -11,8 +11,18 @@ import tkinter as tk
 from tkinter import messagebox
 import traceback
 
-# 添加项目根目录到路径
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# 添加项目根目录到路径（仅在非冻结/开发运行时）
+if not getattr(sys, 'frozen', False):
+    # running from source: make project root importable
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+else:
+    # when frozen by PyInstaller, ensure the temporary _MEIPASS folder is on sys.path
+    try:
+        meipass_path = getattr(sys, '_MEIPASS', None)
+        if meipass_path:
+            sys.path.insert(0, meipass_path)
+    except Exception:
+        pass
 
 # 导入应用程序模块
 from config.settings import get_config_manager
